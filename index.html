@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="es" data-tema="claro">
+<head>
+<meta charset="utf-8">
+<!-- Seguridad: la app solo carga sus propios archivos y NO puede conectarse a ningún sitio
+     (connect-src 'none'). Así tus datos no pueden salir del dispositivo aunque el código lo intentara. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Oasis">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F6F4EF">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="Oasis: control de gastos mensual, privado, sin conexión y sin anuncios.">
+<title>Oasis</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="iconos/icono-192.png">
+<link rel="preload" href="fuentes/manrope.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="estilos.css">
+<script src="logica.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+  <div id="app">
+    <nav id="nav" aria-label="Secciones"></nav>
+    <main id="contenido" tabindex="-1"></main>
+  </div>
+  <div id="capa-hoja" class="capa" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <div id="bloqueo" class="bloqueo" hidden></div>
+  <noscript><p class="sin-js">Esta app necesita JavaScript activado.</p></noscript>
+</body>
+</html>
