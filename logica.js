@@ -685,13 +685,58 @@ const L = (() => {
     ];
   }
 
+  // ── Balance por tramos: meses de un año, trimestres de un año o años ──
+  // Devuelve un tramo por periodo: ingresos, gastos, balance (lo ahorrado o perdido),
+  // si es futuro (aún no ha llegado) y el acumulado desde el primer tramo mostrado.
+  function aniosConDatos(d) {
+    const t = hoy();
+    let min = t.getFullYear(), max = t.getFullYear();
+    for (const m of d.movimientos) { const a = +m.fecha.slice(0, 4); if (a < min) min = a; if (a > max) max = a; }
+    const r = [];
+    for (let a = min; a <= max; a++) r.push(a);
+    return r;
+  }
+  function balancePeriodos(d, modo, anio) {
+    const t = hoy(), actual = claveMes(t.getFullYear(), t.getMonth() + 1);
+    const porMes = new Map(); // "AAAA-MM" → [ingresos, gastos, nº]
+    for (const m of d.movimientos) {
+      const k = m.fecha.slice(0, 7);
+      const v = porMes.get(k) || [0, 0, 0];
+      if (m.tipo === "ingreso") v[0] += m.importe; else v[1] += m.importe;
+      v[2]++;
+      porMes.set(k, v);
+    }
+    const sumar = (desde, hasta) => {
+      let ing = 0, gas = 0, n = 0;
+      for (const [k, v] of porMes) if (k >= desde && k <= hasta) { ing += v[0]; gas += v[1]; n += v[2]; }
+      return { ingresos: ing, gastos: gas, balance: ing - gas, movimientos: n, futuro: desde > actual, enCurso: desde <= actual && actual <= hasta };
+    };
+    const r = [];
+    if (modo === "meses") {
+      for (let m = 1; m <= 12; m++) {
+        const k = claveMes(anio, m);
+        r.push({ etiqueta: MESES[m - 1].slice(0, 3), nombre: `${MESES[m - 1]} de ${anio}`, anio, mes: m, ...sumar(k, k) });
+      }
+    } else if (modo === "trimestres") {
+      for (let q = 1; q <= 4; q++) {
+        const desde = claveMes(anio, q * 3 - 2), hasta = claveMes(anio, q * 3);
+        r.push({ etiqueta: `T${q}`, nombre: `${q}.º trimestre de ${anio} (${MESES[q * 3 - 3].slice(0, 3).toLowerCase()}–${MESES[q * 3 - 1].slice(0, 3).toLowerCase()})`, anio, trimestre: q, ...sumar(desde, hasta) });
+      }
+    } else {
+      for (const a of aniosConDatos(d)) r.push({ etiqueta: String(a), nombre: `Año ${a}`, anio: a, ...sumar(`${a}-01`, `${a}-12`) });
+    }
+    let acumulado = 0;
+    for (const p of r) { if (!p.futuro) acumulado += p.balance; p.acumulado = p.futuro ? null : acumulado; }
+    return r;
+  }
+
   return {
     fijarHoy, hoy, NUM_COLORES, CAT_PRESTAMOS, MESES, categoriasPorDefecto, datosNuevos, normalizar, nuevoID,
     aCentimos, aTexto, euros, eurosRedondo, conSigno, claveMes, diasMes, sumarMeses, iso, hoyISO, fechaISO, fechaES, fechaLarga,
     movimientosMes, totales, asegurarCategoria, renombrarCategoria, borrarCategoria, usosCategoria,
     hecho, marcar, anotarFijo, generarFijos, totalFijos, estadoPrestamo, prevision,
     PRIORIDADES, prioridadDe, estadoTopes, avisoGasto, disponible, mesCumplido, racha, resumenMes, estadoObjetivo,
-    categorizar, palabraClave, leerCSV, importeBanco, fechaBanco, detectarColumnas, prepararImportacion, leerXLSX, combinar, logros, normal,
+    categorizar, palabraClave, leerCSV, importeBanco, fechaBanco, detectarColumnas, prepararImportacion, leerXLSX, combinar, logros, normal, aniosConDatos, balancePeriodos,
   };
 })();
 

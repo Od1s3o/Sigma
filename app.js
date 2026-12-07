@@ -65,14 +65,23 @@ const PALETA = {
   oscuro: ["#93BDA3", "#D6A584", "#A9A5D6", "#8FB4CB", "#D4B970", "#C59BB8", "#AABD7E", "#D29A8A", "#A3B1BF", "#BCAF98"],
 };
 const temaOscuro = () => document.documentElement.dataset.tema === "oscuro";
-const colorIndice = (i) => PALETA[temaOscuro() ? "oscuro" : "claro"][i % L.NUM_COLORES];
+// En blanco y negro, las categorías se distinguen por tonos de gris (y siempre llevan su nombre al lado)
+PALETA.monoClaro = ["#000000", "#6B6B6B", "#A6A6A6", "#3D3D3D", "#888888", "#C4C4C4", "#202020", "#575757", "#959595", "#B5B5B5"];
+PALETA.monoOscuro = ["#FFFFFF", "#9A9A9A", "#5E5E5E", "#D4D4D4", "#7C7C7C", "#474747", "#EDEDED", "#B0B0B0", "#6E6E6E", "#C8C8C8"];
+const colorIndice = (i) => PALETA[AJ.paleta === "mono" ? (temaOscuro() ? "monoOscuro" : "monoClaro") : temaOscuro() ? "oscuro" : "claro"][i % L.NUM_COLORES];
+// Paletas de color: [id, nombre, fondo, color principal] (para la muestra del selector)
+const PALETAS = [
+  ["salvia", "Salvia", "#F6F4EF", "#3F6B55"], ["oasis", "Oasis", "#F1F6F5", "#24786E"], ["bruma", "Bruma", "#F3F5F7", "#2F5673"],
+  ["lavanda", "Lavanda", "#F6F4F8", "#5B4A86"], ["arcilla", "Arcilla", "#F7F2EC", "#A4522F"], ["trigo", "Trigo", "#F7F5EC", "#7A6420"],
+  ["mono", "Blanco y negro", "#FFFFFF", "#000000"],
+];
 const colorCat = (c) => (D && c in D.colores ? colorIndice(D.colores[c]) : "#8C806B");
 const COLOR_NIVEL = { ok: null, cerca: "var(--ocre)", pasado: "var(--terracota)" };
 
 // ═════════════════════════ Estado ═════════════════════════
 
 let D = null; // datos: movimientos, fijos, préstamos, metas…
-let AJ = { tema: "auto", pin: false, instalarVisto: false }; // ajustes de este dispositivo
+let AJ = { tema: "auto", paleta: "salvia", pin: false, instalarVisto: false }; // ajustes de este dispositivo
 const t0 = L.hoy();
 const est = {
   pagina: "mes", sub: null, anio: t0.getFullYear(), mes: t0.getMonth() + 1, anioVista: t0.getFullYear(), buscar: "",
@@ -237,7 +246,7 @@ const letra = (texto, color) => h("span", { class: "letra", style: color ? { bac
 
 const PAGINAS = [
   { id: "mes", nombre: "Mes", icono: "mes" }, { id: "fijos", nombre: "Fijos", icono: "fijos" },
-  { id: "metas", nombre: "Metas", icono: "metas" }, { id: "anio", nombre: "Año", icono: "anio" }, { id: "mas", nombre: "Más", icono: "mas" },
+  { id: "metas", nombre: "Metas", icono: "metas" }, { id: "anio", nombre: "Balance", icono: "anio" }, { id: "mas", nombre: "Más", icono: "mas" },
 ];
 function pintarNav() {
   $("#nav").replaceChildren(
@@ -845,68 +854,114 @@ function hojaResumen(a, m, automatico) {
   });
 }
 
-// ═════════════════════════ Página: AÑO ═════════════════════════
+// ═════════════════════════ Página: BALANCE («todo en uno») ═════════════════════════
+// Cada fila es un trimestre: sus 3 meses en casillas y el total del trimestre a la derecha.
+// Arriba, lo ahorrado o perdido en el año; abajo, los años y el mejor y peor mes.
+
+const eurosCorto = (c) => (c < 0 ? "−" : "+") + L.eurosRedondo(Math.abs(c));
 
 function paginaAnio(c) {
   const a = est.anioVista;
-  c.append(cabeza("Año", String(a), h("div", { class: "nav-mes" },
+  const meses = L.balancePeriodos(D, "meses", a);
+  const trims = L.balancePeriodos(D, "trimestres", a);
+  const anios = L.balancePeriodos(D, "anios");
+  const pasados = meses.filter((p) => !p.futuro);
+  const conDatos = pasados.filter((p) => p.movimientos);
+
+  c.append(cabeza("Balance", String(a), h("div", { class: "nav-mes" },
     h("button", { class: "flecha", "aria-label": "Año anterior", onclick: () => { est.anioVista--; render(); } }, icono("izq")),
     h("button", { class: "flecha", "aria-label": "Año siguiente", onclick: () => { est.anioVista++; render(); } }, icono("der")))));
-  const ing = Array(12).fill(0), gas = Array(12).fill(0), porCat = {};
-  let conDatos = 0;
-  for (let m = 1; m <= 12; m++) {
-    const lista = L.movimientosMes(D, a, m);
-    if (lista.length) conDatos++;
-    for (const x of lista) { if (x.tipo === "ingreso") ing[m - 1] += x.importe; else { gas[m - 1] += x.importe; porCat[x.categoria] = (porCat[x.categoria] || 0) + x.importe; } }
-  }
-  const ti = ing.reduce((x, y) => x + y, 0), tg = gas.reduce((x, y) => x + y, 0), ah = ti - tg;
   const izq = h("div"), der = h("div");
   c.append(h("div", { class: "columnas" }, izq, der));
-  izq.append(h("div", { class: "bloque" }, h("div", { class: "etiqueta", text: ah >= 0 ? "Ahorrado en el año" : "Gastado de más en el año" }),
-    h("div", { class: "cifra media" + (ah < 0 ? " terracota" : ""), text: L.euros(Math.abs(ah)) }),
-    h("div", { class: "sub", text: ti > 0 ? `El ${Math.round(ah * 100 / ti)} % de lo que ingresaste · gasto medio ${L.eurosRedondo(conDatos ? tg / conDatos : 0)} al mes` : "Sin ingresos apuntados este año" })),
-    h("div", { class: "bloque caja estad" },
-      h("div", {}, h("span", { class: "e", text: "Ingresos" }), h("span", { class: "v verde", text: L.euros(ti) })),
-      h("div", {}, h("span", { class: "e", text: "Gastos" }), h("span", { class: "v", text: L.euros(tg) })),
-      h("div", {}, h("span", { class: "e", text: "Meses" }), h("span", { class: "v", text: String(conDatos) }))));
 
-  // Gráfico
-  const W = 340, H = 190, izqE = 38, abajo = 22, arriba = 8;
-  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "grafico", role: "img", "aria-label": `Ingresos y gastos de ${a} por mes` });
-  const max = Math.max(1000, ...ing, ...gas);
-  const paso = escalaBonita(max) / 4, alto = H - abajo - arriba, ancho = W - izqE - 4;
-  for (let k = 0; k <= 4; k++) { const y = arriba + alto - (alto * k) / 4; svg.append(s("line", { x1: izqE, x2: W - 4, y1: y, y2: y, class: "eje" }), s("text", { x: izqE - 5, y: y + 4, "text-anchor": "end" }, L.eurosRedondo(paso * k).replace(" €", ""))); }
-  const escala = paso * 4, gw = ancho / 12, bw = Math.min(9, gw / 3.2), tt = L.hoy();
-  for (let i = 0; i < 12; i++) {
-    const x = izqE + gw * i;
-    const g = s("g", { tabindex: "0", role: "button", "aria-label": `${L.MESES[i]}: ingresos ${L.euros(ing[i])}, gastos ${L.euros(gas[i])}` });
-    g.append(s("rect", { x: x + 1, y: 0, width: gw - 2, height: H, rx: 8, class: "zona" }));
-    const hi = alto * ing[i] / escala, hg = alto * gas[i] / escala;
-    if (hi > 0) g.append(s("rect", { x: x + gw / 2 - bw - 1, y: arriba + alto - hi, width: bw, height: hi, rx: bw / 2, class: "ing" }));
-    if (hg > 0) g.append(s("rect", { x: x + gw / 2 + 1, y: arriba + alto - hg, width: bw, height: hg, rx: bw / 2, class: "gas" }));
-    g.append(s("text", { x: x + gw / 2, y: H - 6, "text-anchor": "middle", class: a === tt.getFullYear() && i === tt.getMonth() ? "actual" : null }, L.MESES[i][0]));
-    const ir = () => { est.anio = a; est.mes = i + 1; irA("mes"); };
-    g.addEventListener("click", ir);
-    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ir(); } });
-    svg.append(g);
+  // ── Cifra principal: el año ──
+  let ing = 0, gas = 0;
+  for (const p of pasados) { ing += p.ingresos; gas += p.gastos; }
+  const total = ing - gas;
+  izq.append(h("div", { class: "bloque" },
+    h("div", { class: "etiqueta", text: (total >= 0 ? "Has ahorrado en " : "Has perdido en ") + a }),
+    h("div", { class: "cifra" + (total < 0 ? " terracota" : ""), text: (total < 0 ? "−" : "") + L.euros(Math.abs(total)) }),
+    h("div", { class: "sub", text: ing > 0 ? `Ingresos ${L.eurosRedondo(ing)} · gastos ${L.eurosRedondo(gas)} · ${total >= 0 ? "ahorras" : "gastas de más"} el ${Math.abs(Math.round(total * 100 / ing))} %` : conDatos.length ? `Gastos ${L.euros(gas)} · sin ingresos apuntados` : "Aún no hay movimientos este año" })));
+
+  // ── Rejilla: trimestres en filas, meses en casillas ──
+  const maxAbs = Math.max(1, ...pasados.map((p) => Math.abs(p.balance)));
+  const casilla = (p) => {
+    const vacio = p.futuro || !p.movimientos;
+    const b = h("button", { class: "casilla" + (p.enCurso ? " actual" : "") + (p.futuro ? " futura" : ""), disabled: p.futuro ? true : null,
+      "aria-label": `${p.nombre}: ${vacio ? "sin datos" : L.conSigno(p.balance)}`, onclick: () => { est.anio = p.anio; est.mes = p.mes; irA("mes"); } },
+      h("span", { class: "m", text: p.etiqueta }), h("span", { class: "v" + (vacio ? "" : p.balance < 0 ? " terracota" : " verde"), text: vacio ? "—" : eurosCorto(p.balance) }));
+    if (!vacio) {
+      // cuanto más ahorras (o pierdes), más intenso el fondo
+      const pct = Math.round(10 + 26 * Math.min(1, Math.abs(p.balance) / maxAbs));
+      b.style.background = `color-mix(in srgb, var(${p.balance < 0 ? "--pierde" : "--gana"}) ${pct}%, var(--superficie))`;
+    }
+    return b;
+  };
+  const rejilla = h("div", { class: "rejilla-anio" });
+  trims.forEach((t, q) => {
+    const vacio = t.futuro || !t.movimientos;
+    rejilla.append(h("div", { class: "fila-trim" }, meses.slice(q * 3, q * 3 + 3).map(casilla),
+      h("button", { class: "casilla trim" + (t.futuro ? " futura" : ""), disabled: vacio ? true : null, "aria-label": `${t.nombre}: ${vacio ? "sin datos" : L.conSigno(t.balance)}`, onclick: () => hojaTramo(t) },
+        h("span", { class: "m", text: t.etiqueta }), h("span", { class: "v" + (vacio ? "" : t.balance < 0 ? " terracota" : " verde"), text: vacio ? "—" : eurosCorto(t.balance) }))));
+  });
+  izq.append(h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Tu año de un vistazo", h("span", { class: "der", text: "meses · trimestre" })), rejilla,
+    h("p", { class: "sub", style: { marginTop: "8px" }, text: "Toca un mes para abrirlo, o un trimestre para ver su detalle." })));
+
+  // ── Mejor, peor y media ──
+  if (conDatos.length) {
+    const mejor = conDatos.reduce((x, y) => (y.balance > x.balance ? y : x));
+    const peor = conDatos.reduce((x, y) => (y.balance < x.balance ? y : x));
+    const media = Math.round(conDatos.reduce((s2, p) => s2 + p.balance, 0) / conDatos.length);
+    izq.append(h("div", { class: "bloque caja" },
+      dato("Mejor mes", `${L.MESES[mejor.mes - 1]} · ${L.conSigno(mejor.balance)}`, mejor.balance < 0 ? "terracota" : "verde"),
+      dato("Peor mes", `${L.MESES[peor.mes - 1]} · ${L.conSigno(peor.balance)}`, peor.balance < 0 ? "terracota" : ""),
+      h("div", { class: "dato", style: { borderBottom: "0" } }, h("span", { text: "Media al mes" }), h("span", { class: media < 0 ? "terracota" : "", text: L.conSigno(media) }))));
   }
-  izq.append(h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Mes a mes", h("span", { class: "der", text: "toca un mes" })), svg,
-    h("div", { class: "sub", style: { display: "flex", justifyContent: "center", gap: "16px", marginTop: "6px", fontWeight: "700" } },
-      h("span", { style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: "punto", style: { background: "var(--acento)" } }), "Ingresos"),
-      h("span", { style: { display: "flex", alignItems: "center", gap: "6px" } }, h("span", { class: "punto", style: { background: "var(--texto)", opacity: ".78" } }), "Gastos"))));
 
+  // ── Por años ──
+  const lista = h("div", { class: "lista" });
+  for (const p of [...anios].reverse()) {
+    lista.append(h("button", { class: "item", onclick: () => { est.anioVista = p.anio; render(); window.scrollTo(0, 0); } },
+      h("span", { class: "letra", style: p.anio === a ? { background: "var(--acento)", color: "var(--sobre-acento)" } : null, text: String(p.anio).slice(2) }),
+      h("span", { class: "medio" }, h("div", { class: "t1", text: String(p.anio) + (p.enCurso ? " · en curso" : "") }),
+        h("div", { class: "t2", text: p.movimientos ? `Ingresos ${L.eurosRedondo(p.ingresos)} · gastos ${L.eurosRedondo(p.gastos)}` : "Sin movimientos" })),
+      h("span", { class: "imp num" + (p.balance < 0 ? " terracota" : " verde"), text: p.movimientos ? L.conSigno(p.balance) : "—" })));
+  }
+  const totalAnios = anios.reduce((s2, p) => s2 + p.balance, 0);
+  der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Por años", anios.length > 1 ? h("span", { class: "der", text: `en total ${L.conSigno(totalAnios)}` }) : null), lista));
+
+  // ── En qué se fue el año ──
+  const porCat = {};
+  let tg = 0;
+  for (const m of D.movimientos) if (m.tipo === "gasto" && m.fecha.startsWith(a + "-")) { porCat[m.categoria] = (porCat[m.categoria] || 0) + m.importe; tg += m.importe; }
   const filas = Object.entries(porCat).sort((x, y) => y[1] - x[1]);
-  const bc = h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "En qué se fue el año" }));
+  const bc = h("div", { class: "bloque" }, h("h2", { class: "titulo", text: `En qué se fue ${a}` }));
   if (!filas.length) bc.append(h("div", { class: "caja vacio", text: "Sin gastos este año" }));
   for (const [k, v] of filas) bc.append(h("div", { class: "fila-cat" }, h("span", { class: "nom" }, h("span", { class: "punto", style: { background: colorCat(k) } }), h("span", { text: k })),
     barra(v / filas[0][1], colorCat(k)), h("span", { class: "imp" }, L.euros(v), h("small", { text: `${Math.round(v * 100 / tg)} %` }))));
   der.append(bc);
 }
+
+// Detalle de un trimestre
+function hojaTramo(t) {
+  abrirHoja(t.nombre.replace(/^./, (x) => x.toUpperCase()), (hoja) => {
+    const meses = L.balancePeriodos(D, "meses", t.anio).slice(t.trimestre * 3 - 3, t.trimestre * 3);
+    hoja.append(h("div", { class: "etiqueta", text: t.balance >= 0 ? "Ahorraste" : "Perdiste" }),
+      h("div", { class: "cifra media" + (t.balance < 0 ? " terracota" : ""), text: L.euros(Math.abs(t.balance)) }),
+      h("div", { style: { marginTop: "10px" } }, dato("Ingresos", L.euros(t.ingresos), "verde"), dato("Gastos", L.euros(t.gastos)),
+        dato(`Acumulado en ${t.anio} hasta aquí`, L.conSigno(t.acumulado), t.acumulado < 0 ? "terracota" : "")),
+      h("h2", { class: "titulo", style: { marginTop: "16px" }, text: "Sus meses" }),
+      h("div", { class: "lista" }, meses.map((p) => h("button", { class: "item", disabled: p.futuro ? true : null, onclick: () => { cerrarHoja(); est.anio = p.anio; est.mes = p.mes; irA("mes"); } },
+        h("span", { class: "medio" }, h("div", { class: "t1", text: L.MESES[p.mes - 1] }), h("div", { class: "t2", text: p.futuro ? "Todavía no ha llegado" : p.movimientos ? `Ingresos ${L.euros(p.ingresos)} · gastos ${L.euros(p.gastos)}` : "Sin movimientos" })),
+        h("span", { class: "imp num" + (p.balance < 0 ? " terracota" : " verde"), text: p.futuro || !p.movimientos ? "—" : L.conSigno(p.balance) })))));
+  });
+}
+
 function escalaBonita(v) {
   const e = v / 100;
   if (e < 10) return 1000;
   const p = Math.pow(10, Math.floor(Math.log10(e)));
-  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= e) return Math.round(m * p * 100);
+  for (const m of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (m * p >= e) return Math.round(m * p * 100);
   return Math.round(10 * p * 100);
 }
 
@@ -936,7 +991,11 @@ function paginaMas(c) {
   const modos = ["auto", "claro", "oscuro"];
   der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Apariencia" }),
     segmento(["Automático", "Claro", "Oscuro"], modos.indexOf(AJ.tema), (i) => { AJ.tema = modos[i]; guardarAjustes(); aplicarTema(); render(); }, "Tema"),
-    h("p", { class: "sub", style: { margin: "-4px 0 0" }, text: "«Automático» sigue el modo claro u oscuro del dispositivo." })));
+    h("p", { class: "sub", style: { margin: "-4px 0 0" }, text: "«Automático» sigue el modo claro u oscuro del dispositivo." }),
+    h("div", { class: "paletas", role: "radiogroup", "aria-label": "Paleta de color" }, PALETAS.map(([id, nombre, fondo, acento]) =>
+      h("button", { type: "button", role: "radio", "aria-checked": String((AJ.paleta || "salvia") === id), class: "paleta-op" + ((AJ.paleta || "salvia") === id ? " elegida" : ""),
+        onclick: () => { AJ.paleta = id; guardarAjustes(); aplicarTema(); render(); } },
+        h("span", { class: "muestra", style: { background: `linear-gradient(135deg, ${fondo} 50%, ${acento} 50%)` } }), nombre)))));
 
   der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Seguridad" }), h("div", { class: "caja" },
     interruptor("Bloquear con un PIN", AJ.pin, (v) => (v ? hojaActivarPin() : hojaDesactivarPin())),
@@ -953,7 +1012,7 @@ function paginaMas(c) {
   der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Privacidad" }), h("p", { class: "texto-largo", style: { margin: 0 } },
     "Tus datos se guardan ", h("b", { text: "solo en este dispositivo" }), ". La app no tiene servidor, ni anuncios, ni estadísticas, y una regla del navegador le ",
     h("b", { text: "impide conectarse a internet" }), ": aunque quisiera, no podría enviar nada.")));
-  der.append(h("div", { class: "bloque" }, h("p", { class: "sub", text: `Oasis · control de gastos · versión 2.0.1 · ${D.movimientos.length} movimientos · letra Manrope (licencia OFL)` })));
+  der.append(h("div", { class: "bloque" }, h("p", { class: "sub", text: `Oasis · control de gastos · versión 2.2 · ${D.movimientos.length} movimientos · letra Manrope (licencia OFL)` })));
 }
 
 // ─────────── Instalar la app (cada sistema a su manera) ───────────
@@ -1331,8 +1390,11 @@ function elegirModo(datos) {
 const consultaOscuro = window.matchMedia("(prefers-color-scheme: dark)");
 function aplicarTema() {
   const oscuro = AJ.tema === "oscuro" || (AJ.tema === "auto" && consultaOscuro.matches);
-  document.documentElement.dataset.tema = oscuro ? "oscuro" : "claro";
-  document.querySelector('meta[name="theme-color"]').setAttribute("content", oscuro ? "#121311" : "#F6F4EF");
+  const raiz = document.documentElement;
+  raiz.dataset.tema = oscuro ? "oscuro" : "claro";
+  if (AJ.paleta && AJ.paleta !== "salvia") raiz.dataset.paleta = AJ.paleta; else delete raiz.dataset.paleta;
+  // la barra del navegador toma el color de fondo de la paleta elegida
+  document.querySelector('meta[name="theme-color"]').setAttribute("content", getComputedStyle(raiz).getPropertyValue("--fondo").trim() || (oscuro ? "#121311" : "#F6F4EF"));
 }
 consultaOscuro.addEventListener("change", () => { if (AJ.tema === "auto") { aplicarTema(); render(); } });
 
