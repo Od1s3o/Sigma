@@ -27,6 +27,7 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--fondo); color: var(--texto); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   font: 500 16px/1.4 Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased; min-height: 100vh; min-height: 100dvh; overscroll-behavior-y: none;
@@ -39,7 +40,9 @@ svg { width: 22px; height: 22px; flex: none; }
 
 /* ───── Estructura ───── */
 #app { max-width: 1180px; margin: 0 auto; }
-main { padding: calc(env(safe-area-inset-top) + 14px) 18px calc(var(--pie) + 24px); outline: none; }
+/* Red de seguridad: nada puede hacer la página más ancha que la pantalla (si no, el iPhone la abre ampliada) */
+main { padding: calc(env(safe-area-inset-top) + 14px) 18px calc(var(--pie) + 24px); outline: none; min-width: 0; max-width: 100vw; overflow-x: clip; }
+.bloque, .caja, .columnas > * { min-width: 0; max-width: 100%; }
 .cabeza { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-bottom: 6px; }
 .cabeza h1 { font-size: 30px; font-weight: 700; letter-spacing: -1px; margin: 0; line-height: 1.1; }
 .cabeza h1 small { font-size: 16px; font-weight: 600; color: var(--suave); letter-spacing: 0; margin-left: 6px; }
@@ -62,7 +65,7 @@ h2.titulo .der { margin-left: auto; font-size: 13.5px; font-weight: 600; color: 
 .redondo { width: 44px; height: 44px; border-radius: 22px; border: 0; background: var(--acento); color: var(--sobre-acento); display: grid; place-items: center; flex: none; }
 .redondo.claro { background: transparent; color: var(--texto); border: 1px solid var(--linea); }
 .redondo svg { width: 22px; height: 22px; }
-.pastilla { height: 32px; padding: 0 13px; border-radius: 16px; border: 0; background: var(--acento-suave); color: var(--acento); font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pastilla { min-height: 32px; padding: 6px 13px; line-height: 1.25; max-width: 100%; text-align: left; border-radius: 16px; border: 0; background: var(--acento-suave); color: var(--acento); font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
 .pastilla svg { width: 16px; height: 16px; }
 .pastilla.ocre { background: var(--ocre-suave); color: var(--ocre); }
 .pastilla.terracota { background: var(--terracota-suave); color: var(--terracota); }
@@ -280,4 +283,13 @@ input.importe { font-size: 44px; height: 76px; font-weight: 600; text-align: cen
   .hoja { border-radius: 26px; max-height: 86vh; }
   .hoja .asa { display: none; }
   .toast { bottom: 28px; }
+}
+
+/* ───── Pantallas muy estrechas (iPhone SE de 1.ª generación, móviles pequeños) ───── */
+@media (max-width: 370px) {
+  main { padding-left: 14px; padding-right: 14px; }
+  .cabeza { gap: 6px; }
+  .cabeza h1 { font-size: 25px; min-width: 0; }
+  .cabeza h1 small { font-size: 14px; margin-left: 4px; }
+  .cifra { font-size: 48px; }
 }

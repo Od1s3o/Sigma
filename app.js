@@ -301,7 +301,8 @@ function paginaMes(c) {
   } else if (p.momento === 0) {
     const bal = p.ingresoReal - p.gastoReal;
     heroe.append(h("div", { class: "etiqueta", text: "Balance del mes" }), h("div", { class: "cifra" + (bal < 0 ? " terracota" : ""), text: L.conSigno(bal) }),
-      h("button", { class: "pastilla", style: { marginTop: "8px" }, onclick: hojaPresupuesto }, icono("plus"), "Pon un presupuesto para saber cuánto puedes gastar al día"));
+      h("div", { class: "sub", text: "Pon un presupuesto mensual y te diré cuánto puedes gastar cada día." }),
+      h("button", { class: "pastilla", style: { marginTop: "10px" }, onclick: hojaPresupuesto }, icono("plus"), "Poner presupuesto"));
   } else if (p.momento === -1) {
     heroe.append(h("div", { class: "etiqueta", text: "Gastaste en total" }), h("div", { class: "cifra", text: L.euros(p.gastoReal) }),
       h("div", { class: "sub", text: [D.presupuesto ? (p.gastoReal <= D.presupuesto ? `Dentro del presupuesto (${L.eurosRedondo(D.presupuesto)})` : `${L.euros(p.gastoReal - D.presupuesto)} por encima del presupuesto`) : null,
@@ -337,7 +338,7 @@ function paginaMes(c) {
 
   // ── Añadir rápido ──
   const rap = h("div", { class: "rapidos" });
-  if (!D.fijos.length) rap.append(h("button", { class: "chip", onclick: () => irA("fijos") }, icono("plus"), "Crea tus gastos fijos (alquiler, suscripciones…)"));
+  if (!D.fijos.length) rap.append(h("button", { class: "chip", onclick: () => irA("fijos") }, icono("plus"), "Crear gastos fijos (alquiler, Netflix…)"));
   const clave = L.claveMes(anio, mes);
   for (const f of [...D.fijos].sort((a, b) => a.dia - b.dia)) {
     const hecho = L.hecho(f, clave);
@@ -952,7 +953,7 @@ function paginaMas(c) {
   der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Privacidad" }), h("p", { class: "texto-largo", style: { margin: 0 } },
     "Tus datos se guardan ", h("b", { text: "solo en este dispositivo" }), ". La app no tiene servidor, ni anuncios, ni estadísticas, y una regla del navegador le ",
     h("b", { text: "impide conectarse a internet" }), ": aunque quisiera, no podría enviar nada.")));
-  der.append(h("div", { class: "bloque" }, h("p", { class: "sub", text: `Oasis · control de gastos · versión 2.0 · ${D.movimientos.length} movimientos · letra Manrope (licencia OFL)` })));
+  der.append(h("div", { class: "bloque" }, h("p", { class: "sub", text: `Oasis · control de gastos · versión 2.0.1 · ${D.movimientos.length} movimientos · letra Manrope (licencia OFL)` })));
 }
 
 // ─────────── Instalar la app (cada sistema a su manera) ───────────

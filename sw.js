@@ -1,7 +1,7 @@
 // Oasis (control de gastos) — "service worker": guarda la app en el dispositivo para que
 // funcione SIN CONEXIÓN. No toca tus datos (esos están en el almacenamiento local).
 // Al publicar una versión nueva, cambia VERSION para que se actualice.
-const VERSION = "oasis-v2.0.0";
+const VERSION = "oasis-v2.0.1";
 const ARCHIVOS = [
   "./", "index.html", "estilos.css", "logica.js", "app.js", "manifest.webmanifest", "fuentes/manrope.woff",
   "iconos/apple-touch-icon.png", "iconos/icono-64.png", "iconos/icono-192.png", "iconos/icono-512.png", "iconos/icono-mascara-512.png",
