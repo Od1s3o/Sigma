@@ -19,7 +19,8 @@ const L = (() => {
 
   function datosNuevos() {
     const d = { version: 2, movimientos: [], presupuesto: 0, categorias: categoriasPorDefecto(), colores: {}, fijos: [], prestamos: [],
-      prioridades: {}, topes: {}, objetivos: [], reglas: [], opciones: { logros: false }, resumenVisto: "" };
+      prioridades: {}, topes: {}, objetivos: [], reglas: [], opciones: { logros: false }, resumenVisto: "",
+      personas: [], compartidos: [], liquidaciones: [] };
     d.categorias.forEach((c, i) => { d.colores[c] = i % NUM_COLORES; });
     return d;
   }
@@ -28,7 +29,7 @@ const L = (() => {
   function normalizar(d) {
     const base = datosNuevos();
     d = Object.assign(base, d || {});
-    for (const k of ["movimientos", "fijos", "prestamos", "objetivos", "reglas"]) if (!Array.isArray(d[k])) d[k] = [];
+    for (const k of ["movimientos", "fijos", "prestamos", "objetivos", "reglas", "personas", "compartidos", "liquidaciones"]) if (!Array.isArray(d[k])) d[k] = [];
     for (const k of ["prioridades", "topes", "opciones"]) if (!d[k] || typeof d[k] !== "object") d[k] = {};
     if (typeof d.resumenVisto !== "string") d.resumenVisto = "";
     d.version = 2;
@@ -631,7 +632,7 @@ const L = (() => {
   // Une sin duplicar (por identificador). Lo borrado en un dispositivo no se borra en el otro.
   function combinar(d, otro) {
     otro = normalizar(JSON.parse(JSON.stringify(otro)));
-    const n = { movimientos: 0, fijos: 0, prestamos: 0, objetivos: 0 };
+    const n = { movimientos: 0, fijos: 0, prestamos: 0, objetivos: 0, compartidos: 0 };
     const unir = (lista, nuevos, clave, alUnir) => {
       const mapa = new Map(lista.map((x) => [x.id, x]));
       for (const x of nuevos) {
@@ -651,6 +652,9 @@ const L = (() => {
       const ids = new Set((a.aportaciones || []).map((x) => x.id));
       for (const ap of b.aportaciones || []) if (!ids.has(ap.id)) a.aportaciones.push(ap);
     });
+    unir(d.personas, otro.personas, "personas");
+    unir(d.compartidos, otro.compartidos, "compartidos");
+    unir(d.liquidaciones, otro.liquidaciones, "liquidaciones");
     const reglas = new Set(d.reglas.map((r) => normal(r.texto)));
     for (const r of otro.reglas) if (!reglas.has(normal(r.texto))) d.reglas.push(r);
     if (!(d.presupuesto > 0) && otro.presupuesto > 0) d.presupuesto = otro.presupuesto;
@@ -730,6 +734,134 @@ const L = (() => {
     return r;
   }
 
+  // ───────── Gastos compartidos con amigos ─────────
+  // Un gasto compartido: { id, fecha, concepto, categoria, total, pagador: "yo" | idAmigo,
+  //   partes: { yo: céntimos, idAmigo: céntimos, ... }, mov: id del movimiento con «mi parte» (o null) }
+  // Una liquidación (saldar cuentas): { id, fecha, persona, importe, sentido: "me-paga" | "le-pago" }
+  // Solo importa lo que cada amigo tiene pendiente CONMIGO (lo que se deben entre ellos no se lleva).
+
+  // Reparte un total a partes iguales; los céntimos que sobran van a los primeros
+  function repartir(total, ids) {
+    const r = {};
+    if (!ids.length) return r;
+    const base = Math.floor(total / ids.length);
+    let resto = total - base * ids.length;
+    for (const id of ids) { r[id] = base + (resto > 0 ? 1 : 0); if (resto > 0) resto--; }
+    return r;
+  }
+
+  // Saldo con cada amigo: positivo = te debe; negativo = le debes
+  function saldosCompartidos(d) {
+    const s = {};
+    for (const p of d.personas) s[p.id] = 0;
+    const sumar = (id, v) => { s[id] = (s[id] || 0) + v; };
+    for (const c of d.compartidos) {
+      if (c.pagador === "yo") { for (const [id, v] of Object.entries(c.partes || {})) if (id !== "yo") sumar(id, v); }
+      else if (c.partes && c.partes.yo) sumar(c.pagador, -c.partes.yo);
+    }
+    for (const l of d.liquidaciones) sumar(l.persona, l.sentido === "me-paga" ? -l.importe : l.importe);
+    return s;
+  }
+  function totalesCompartidos(d) {
+    let meDeben = 0, debo = 0;
+    for (const v of Object.values(saldosCompartidos(d))) { if (v > 0) meDeben += v; else debo -= v; }
+    return { meDeben, debo };
+  }
+  // Historial con un amigo (lo más reciente primero): qué gasto o pago cambió el saldo y cuánto
+  function historialPersona(d, id) {
+    const r = [];
+    for (const c of d.compartidos) {
+      if (c.pagador === "yo" && c.partes && c.partes[id]) r.push({ fecha: c.fecha, texto: c.concepto, detalle: "Pagaste tú", efecto: c.partes[id], compartido: c.id });
+      else if (c.pagador === id && c.partes && c.partes.yo) r.push({ fecha: c.fecha, texto: c.concepto, detalle: "Pagó él/ella", efecto: -c.partes.yo, compartido: c.id });
+    }
+    for (const l of d.liquidaciones) if (l.persona === id)
+      r.push({ fecha: l.fecha, texto: l.sentido === "me-paga" ? "Te pagó" : "Le pagaste", detalle: "Saldar cuentas", efecto: l.sentido === "me-paga" ? -l.importe : l.importe, liquidacion: l.id });
+    return r.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0));
+  }
+
+  // ───────── Recordatorios para el calendario (.ics) ─────────
+  // Crea un archivo de calendario con los fijos y las cuotas de préstamos, repetidos cada mes.
+  // El calendario del dispositivo es quien avisa: la app no necesita conectarse a nada.
+  function calendarioICS(d, { avisar = "antes", ingresos = false } = {}) {
+    const t = hoy();
+    const dos = (n) => String(n).padStart(2, "0");
+    const fechaICS = (a, m, dia) => `${a}${dos(m)}${dos(dia)}`;
+    const ahora = new Date();
+    const sello = `${ahora.getUTCFullYear()}${dos(ahora.getUTCMonth() + 1)}${dos(ahora.getUTCDate())}T${dos(ahora.getUTCHours())}${dos(ahora.getUTCMinutes())}${dos(ahora.getUTCSeconds())}Z`;
+    const escapar = (x) => String(x).replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+    // Las líneas largas se parten (norma del formato): máximo 75 bytes, la continuación empieza con un espacio
+    const plegar = (linea) => {
+      const partes = [];
+      let actual = "", bytes = 0;
+      for (const ch of linea) {
+        const b = new TextEncoder().encode(ch).length;
+        if (bytes + b > (partes.length ? 74 : 75)) { partes.push(actual); actual = ""; bytes = 0; }
+        actual += ch; bytes += b;
+      }
+      partes.push(actual);
+      return partes.join("\r\n ");
+    };
+    // Primer día del cargo desde hoy (si el mes no tiene ese día, el último del mes)
+    const primera = (dia) => {
+      let a = t.getFullYear(), m = t.getMonth() + 1;
+      if (Math.min(dia, diasMes(a, m)) < t.getDate()) [a, m] = sumarMeses(a, m, 1);
+      return fechaICS(a, m, Math.min(dia, diasMes(a, m)));
+    };
+    // Regla de repetición: el día X de cada mes; para el 29, 30 o 31, el último día disponible
+    const regla = (dia, veces) => {
+      const base = dia <= 28 ? `FREQ=MONTHLY;BYMONTHDAY=${dia}` : `FREQ=MONTHLY;BYMONTHDAY=${Array.from({ length: dia - 27 }, (_, i) => 28 + i).join(",")};BYSETPOS=-1`;
+      return base + (veces > 0 ? `;COUNT=${veces}` : "");
+    };
+    const alarma = avisar === "nada" ? [] : ["BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Recordatorio de pago",
+      avisar === "antes" ? "TRIGGER:-PT15H" : "TRIGGER:PT9H", "END:VALARM"]; // el día antes a las 9:00, o el mismo día a las 9:00
+    const evento = (uid, dia, titulo, descripcion, veces) => ["BEGIN:VEVENT", `UID:${uid}@oasis`, `DTSTAMP:${sello}`,
+      `DTSTART;VALUE=DATE:${primera(dia)}`, `RRULE:${regla(dia, veces)}`, `SUMMARY:${escapar(titulo)}`, `DESCRIPTION:${escapar(descripcion)}`,
+      "TRANSP:TRANSPARENT", ...alarma, "END:VEVENT"];
+    const lineas = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Oasis//Control de gastos//ES", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", "X-WR-CALNAME:Oasis · pagos del mes"];
+    let n = 0;
+    for (const f of [...d.fijos].sort((a, b) => a.dia - b.dia)) {
+      if (f.tipo === "ingreso" && !ingresos) continue;
+      lineas.push(...evento(`fijo-${f.id}`, f.dia, `${f.tipo === "ingreso" ? "Cobro" : "Pago"}: ${f.concepto} · ${euros(f.importe)}`,
+        `${f.tipo === "ingreso" ? "Ingreso" : "Gasto"} fijo apuntado en Oasis (${f.categoria}).`, 0));
+      n++;
+    }
+    for (const p of d.prestamos) {
+      if (!(p.cuota > 0)) continue;
+      const e = estadoPrestamo(p);
+      if (e.meses === 0) continue;
+      lineas.push(...evento(`prestamo-${p.id}`, +p.inicio.slice(8, 10) || 1, `Cuota: ${p.nombre} · ${euros(p.cuota)}`, "Cuota del préstamo apuntado en Oasis.", e.meses > 0 ? e.meses : 0));
+      n++;
+    }
+    lineas.push("END:VCALENDAR");
+    return { texto: lineas.map(plegar).join("\r\n") + "\r\n", eventos: n };
+  }
+
+  // ───────── Apuntar rápido con una frase («café 3,50», «3,50 € de café», «+1200 nómina») ─────────
+  function interpretarFrase(d, frase) {
+    let t = String(frase || "").trim();
+    if (!t) return null;
+    // el importe: el primer número (con coma o punto decimal), con o sin «€» / «euros»
+    const m = t.match(/(^|[\s+])(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:€|euros?|eur)?(?=\s|$|[.,;!?])/i);
+    if (!m) return null;
+    const importe = aCentimos(m[2]);
+    if (!(importe > 0)) return null;
+    let concepto = (t.slice(0, m.index) + " " + t.slice(m.index + m[0].length)).replace(/\s+/g, " ").trim();
+    const signoMas = /^\+/.test(t) || /(^|\s)\+\s*$/.test(t.slice(0, m.index + 1));
+    concepto = concepto.replace(/^\+\s*/, "").replace(/^(de|en|del|por|para)\s+/i, "").replace(/[.,;!?]+$/, "").trim();
+    // ¿ingreso?: si empieza por «+» o habla de cobrar
+    const ingreso = signoMas || /\b(n[oó]mina|cobr[eéoa]|cobro|ingreso|me (han )?pagad[oa]|me pag[oó]|sueldo|bizum recibido)\b/i.test(concepto);
+    // la categoría: si nombras una («ocio», «comida»…) se usa y se quita del concepto; si no, tus reglas o tu historial
+    let categoria = null;
+    for (const c of [...d.categorias].sort((a, b) => b.length - a.length)) {
+      const re = new RegExp(`(^|\\s)(en |de )?${c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=\\s|$)`, "i");
+      if (normal(concepto) !== normal(c) && re.test(concepto)) { categoria = c; concepto = concepto.replace(re, " ").replace(/\s+/g, " ").trim(); break; }
+    }
+    if (!categoria) categoria = categorizar(d, concepto);
+    if (ingreso && !categoria) categoria = d.categorias.includes("Ingresos") ? "Ingresos" : null;
+    concepto = concepto ? concepto[0].toUpperCase() + concepto.slice(1) : "";
+    return { importe, concepto, categoria, tipo: ingreso ? "ingreso" : "gasto" };
+  }
+
   return {
     fijarHoy, hoy, NUM_COLORES, CAT_PRESTAMOS, MESES, categoriasPorDefecto, datosNuevos, normalizar, nuevoID,
     aCentimos, aTexto, euros, eurosRedondo, conSigno, claveMes, diasMes, sumarMeses, iso, hoyISO, fechaISO, fechaES, fechaLarga,
@@ -737,6 +869,7 @@ const L = (() => {
     hecho, marcar, anotarFijo, generarFijos, totalFijos, estadoPrestamo, prevision,
     PRIORIDADES, prioridadDe, estadoTopes, avisoGasto, disponible, mesCumplido, racha, resumenMes, estadoObjetivo,
     categorizar, palabraClave, leerCSV, importeBanco, fechaBanco, detectarColumnas, prepararImportacion, leerXLSX, combinar, logros, normal, aniosConDatos, balancePeriodos,
+    repartir, saldosCompartidos, totalesCompartidos, historialPersona, calendarioICS, interpretarFrase,
   };
 })();
 

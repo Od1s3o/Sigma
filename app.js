@@ -52,6 +52,10 @@ const RUTAS = {
   aviso: "M12 9v4M12 17h.01M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
   movil: "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM11 18h2",
   hucha: "M12 2v4M8 8h8M5 12a7 6 0 0 1 14 0v2a7 6 0 0 1-14 0z",
+  amigos: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
+  campana: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0",
+  compartir: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13",
+  micro: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
 };
 function icono(nombre, grosor = 1.9) {
   const e = s("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": nombre === "mas" ? 3.2 : grosor, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
@@ -266,7 +270,7 @@ function render() {
   const scroll = window.scrollY;
   c.replaceChildren();
   const paginas = { mes: paginaMes, fijos: paginaFijos, metas: paginaMetas, anio: paginaAnio, mas: paginaMas };
-  const subs = { prestamos: subPrestamos, categorias: subCategorias, reglas: subReglas, logros: subLogros };
+  const subs = { prestamos: subPrestamos, categorias: subCategorias, reglas: subReglas, logros: subLogros, compartidos: subCompartidos };
   (est.sub ? subs[est.sub] : paginas[est.pagina])(c);
   window.scrollTo(0, scroll);
 }
@@ -354,7 +358,11 @@ function paginaMes(c) {
     rap.append(h("button", { class: "chip" + (hecho ? " hecho" : ""), onclick: () => anadirRapido(f) }, hecho ? icono("check") : h("span", { class: "punto", style: { background: colorCat(f.categoria) } }),
       `${f.concepto} · ${f.tipo === "ingreso" ? "+" : ""}${L.eurosRedondo(f.importe)}`));
   }
-  izq.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Añadir rápido" }), rap));
+  izq.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Añadir rápido" }), campoApuntar(), rap));
+  // lo que te deben (o debes) los amigos, si hay algo pendiente
+  const tc = L.totalesCompartidos(D);
+  if (tc.meDeben || tc.debo) izq.append(h("button", { class: "bloque caja aviso-compartidos", onclick: () => irA("mas", "compartidos") }, icono("amigos"),
+    h("span", {}, [tc.meDeben ? `Te deben ${L.euros(tc.meDeben)}` : null, tc.debo ? `debes ${L.euros(tc.debo)}` : null].filter(Boolean).join(" · ")), h("span", { class: "chev", style: { display: "flex", marginLeft: "auto" } }, icono("der"))));
 
   // ── En qué se va ──
   der.append(bloqueCategorias(p));
@@ -451,9 +459,9 @@ function pintarMovimientos(cont) {
       ul = h("div", { class: "lista" }); cont.append(ul);
     }
     const ing = m.tipo === "ingreso";
-    ul.append(h("button", { class: "item", onclick: () => hojaMovimiento(m) },
+    ul.append(h("button", { class: "item", onclick: () => { const g = m.compartido && D.compartidos.find((x) => x.id === m.compartido); if (g) hojaCompartido(g); else hojaMovimiento(m); } },
       h("span", { class: "letra", style: { background: "var(--acento-suave)", color: colorCat(m.categoria) }, text: (m.categoria[0] || "?").toUpperCase() }),
-      h("span", { class: "medio" }, h("div", { class: "t1", text: m.concepto }), h("div", { class: "t2", text: m.categoria + (m.fijo ? " · fijo" : m.prestamo ? " · préstamo" : "") })),
+      h("span", { class: "medio" }, h("div", { class: "t1", text: m.concepto }), h("div", { class: "t2", text: m.categoria + (m.fijo ? " · fijo" : m.prestamo ? " · préstamo" : m.compartido ? " · compartido" : "") })),
       h("span", { class: "imp num" + (ing ? " verde" : ""), text: (ing ? "+" : "−") + L.euros(m.importe) })));
   }
 }
@@ -490,16 +498,16 @@ function avisarTopeTrasGuardar(mov) {
 }
 
 // ─────────── Formulario de movimiento (con aviso antes de guardar) ───────────
-function hojaMovimiento(mov) {
+function hojaMovimiento(mov, previo) {
   const editando = !!mov;
-  let tipo = mov ? mov.tipo : "gasto";
-  let categoria = mov ? mov.categoria : D.categorias.find((c) => c !== "Ingresos") || D.categorias[0];
-  let categoriaTocada = editando;
+  let tipo = mov ? mov.tipo : (previo && previo.tipo) || "gasto";
+  let categoria = mov ? mov.categoria : (previo && previo.categoria) || (tipo === "ingreso" && D.categorias.includes("Ingresos") ? "Ingresos" : D.categorias.find((c) => c !== "Ingresos") || D.categorias[0]);
+  let categoriaTocada = editando || !!(previo && previo.categoria);
   abrirHoja(editando ? "Editar movimiento" : "Nuevo movimiento", (hoja, cerrar) => {
-    const importe = entradaImporte(mov && mov.importe, true);
+    const importe = entradaImporte(mov ? mov.importe : previo && previo.importe, true);
     const avisoVivo = h("div", { class: "aviso-vivo", "aria-live": "polite" });
     const datalistId = "conceptos-" + Date.now();
-    const concepto = h("input", { type: "text", placeholder: "Ej.: compra en el súper", value: mov ? mov.concepto : "", list: datalistId, autocomplete: "off", enterkeyhint: "done" });
+    const concepto = h("input", { type: "text", placeholder: "Ej.: compra en el súper", value: mov ? mov.concepto : (previo && previo.concepto) || "", list: datalistId, autocomplete: "off", enterkeyhint: "done" });
     const vistos = new Map();
     for (const m of D.movimientos) vistos.set(m.concepto.toLowerCase(), m);
     const datalist = h("datalist", { id: datalistId }, [...vistos.values()].slice(-80).reverse().map((m) => h("option", { value: m.concepto })));
@@ -563,17 +571,22 @@ function hojaMovimiento(mov) {
       importe, avisoVivo, campo("Concepto", concepto), datalist, h("label", { class: "campo" }, h("span", { text: "Categoría" })), cats, campo("Fecha", fecha),
       h("div", { class: "botones" },
         h("button", { class: "boton primario", onclick: guardarMov }, icono("check"), editando ? "Guardar cambios" : "Añadir"),
+        !editando ? h("button", { class: "boton", onclick: () => {
+          const v = L.aCentimos(importe.value);
+          cerrar(); hojaCompartido(null, { importe: v > 0 ? v : 0, concepto: concepto.value.trim(), categoria: categoria !== "Ingresos" ? categoria : null, fecha: fecha.value });
+        } }, icono("amigos"), "Lo pagamos entre varios") : null,
         editando ? h("button", { class: "boton peligro", onclick: () => {
           cerrar();
           conDeshacer(`Borrado: ${mov.concepto}`, () => quitarMovimiento(mov.id));
         } }, icono("borrar"), "Borrar") : null));
     actualizarAviso();
-    if (!editando) setTimeout(() => importe.focus(), 250);
+    if (!editando && !(previo && previo.importe)) setTimeout(() => importe.focus(), 250);
   });
 }
 function quitarMovimiento(id) {
   D.movimientos = D.movimientos.filter((m) => m.id !== id);
   for (const pr of D.prestamos) pr.pagos = (pr.pagos || []).filter((pg) => pg.mov !== id);
+  for (const g of D.compartidos) if (g.mov === id) g.mov = null;
 }
 
 function hojaPresupuesto() {
@@ -594,7 +607,7 @@ function hojaPresupuesto() {
 // ═════════════════════════ Página: FIJOS ═════════════════════════
 
 function paginaFijos(c) {
-  c.append(cabeza("Fijos", null, botonMas("Nuevo fijo", () => hojaFijo())),
+  c.append(cabeza("Fijos", null, h("button", { class: "redondo claro", "aria-label": "Recordatorios en el calendario", onclick: hojaCalendario }, icono("campana")), botonMas("Nuevo fijo", () => hojaFijo())),
     h("p", { class: "intro", text: "Lo que se repite cada mes, en su día: alquiler, suscripciones, gimnasio, nómina… Pueden anotarse solos o con un toque." }));
   const tf = L.totalFijos(D);
   const izq = h("div"), der = h("div");
@@ -978,8 +991,10 @@ function paginaMas(c) {
   let deuda = 0;
   for (const p of D.prestamos) { const e = L.estadoPrestamo(p); deuda += e.pendiente + e.acumulado; }
   izq.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Organizar" }), h("div", { class: "caja", style: { padding: "2px 16px" } },
+    ajuste("amigos", "Gastos compartidos", (() => { const t = L.totalesCompartidos(D); return t.meDeben || t.debo ? [t.meDeben ? `te deben ${L.euros(t.meDeben)}` : null, t.debo ? `debes ${L.euros(t.debo)}` : null].filter(Boolean).join(" · ") : "Cenas, viajes y regalos a medias con amigos"; })(), () => irA("mas", "compartidos")),
     ajuste("banco", "Préstamos", D.prestamos.length ? `${D.prestamos.length} · debes ${L.euros(deuda)}` : "Lo que debes y lo que vas pagando", () => irA("mas", "prestamos")),
     ajuste("etiqueta", "Categorías y prioridades", `${D.categorias.length} categorías`, () => irA("mas", "categorias")),
+    ajuste("campana", "Recordatorios en el calendario", "Te avisa tu calendario antes de cada pago fijo", hojaCalendario),
     ajuste("reglas", "Reglas automáticas", D.reglas.length ? `${D.reglas.length} reglas · categorías al apuntar e importar` : "Ponen la categoría sola", () => irA("mas", "reglas")),
     ajuste("importar", "Importar extracto del banco", "Archivo CSV o Excel de tu banco", hojaImportar))));
 
@@ -1012,7 +1027,7 @@ function paginaMas(c) {
   der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Privacidad" }), h("p", { class: "texto-largo", style: { margin: 0 } },
     "Tus datos se guardan ", h("b", { text: "solo en este dispositivo" }), ". La app no tiene servidor, ni anuncios, ni estadísticas, y una regla del navegador le ",
     h("b", { text: "impide conectarse a internet" }), ": aunque quisiera, no podría enviar nada.")));
-  der.append(h("div", { class: "bloque" }, h("p", { class: "sub", text: `Oasis · control de gastos · versión 2.2 · ${D.movimientos.length} movimientos · letra Manrope (licencia OFL)` })));
+  der.append(h("div", { class: "bloque" }, h("p", { class: "sub", text: `Oasis · control de gastos · versión 2.3 · ${D.movimientos.length} movimientos · letra Manrope (licencia OFL)` })));
 }
 
 // ─────────── Instalar la app (cada sistema a su manera) ───────────
@@ -1217,6 +1232,311 @@ function subLogros(c) {
   c.append(h("div", { class: "caja", style: { padding: "2px 16px" } }, lista.map((l) => h("div", { class: "logro" },
     h("span", { class: "letra" + (l.ok ? "" : " no") }, l.ok ? icono("check") : icono("metas")),
     h("span", { class: "medio" }, h("div", { style: { fontWeight: "800" }, class: l.ok ? "" : "suave", text: l.nombre }), h("div", { class: "sub", text: l.texto }))))));
+}
+
+// ═════════════════════════ Gastos compartidos con amigos ═════════════════════════
+// Apuntas quién pagó y entre quiénes se divide. Tu parte cuenta como gasto tuyo;
+// lo que adelantaste por los demás queda como «te deben» hasta que saldáis cuentas.
+
+const nombrePersona = (id) => (id === "yo" ? "Tú" : (D.personas.find((p) => p.id === id) || { nombre: "Amigo borrado" }).nombre);
+const textoSaldo = (v) => (v > 0 ? `te debe ${L.euros(v)}` : v < 0 ? `le debes ${L.euros(-v)}` : "estáis en paz");
+
+// Compartir un texto (WhatsApp, Mensajes…) o, si no se puede, copiarlo
+async function compartirTexto(texto) {
+  try {
+    if (navigator.share) { await navigator.share({ text: texto }); return; }
+  } catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(texto); aviso("Texto copiado: pégalo donde quieras"); }
+  catch { aviso("No se pudo compartir"); }
+}
+
+// Chips de amigos (uno o varios) con «+ Amigo» para crear uno nuevo
+function selectorPersonas(elegidos, multiple, alCambiar, { conYo = true } = {}) {
+  const cont = h("div", { class: "chips", role: multiple ? "group" : "radiogroup" });
+  const pintar = () => {
+    cont.replaceChildren();
+    const ids = [...(conYo ? ["yo"] : []), ...D.personas.map((p) => p.id)];
+    for (const id of ids) {
+      const on = elegidos.has(id);
+      cont.append(h("button", { type: "button", role: multiple ? "checkbox" : "radio", "aria-checked": String(on), class: "chip" + (on ? " elegido" : ""), onclick: () => {
+        if (multiple) { if (on) elegidos.delete(id); else elegidos.add(id); }
+        else { elegidos.clear(); elegidos.add(id); }
+        alCambiar(); pintar();
+      } }, on && multiple ? icono("check") : null, nombrePersona(id)));
+    }
+    const nuevo = h("button", { type: "button", class: "chip", onclick: () => {
+      const input = h("input", { type: "text", placeholder: "Nombre", enterkeyhint: "done", style: { height: "38px", fontSize: "16px", width: "150px", borderRadius: "19px" } });
+      const ok = () => {
+        const n = input.value.trim();
+        if (n) {
+          let p = D.personas.find((x) => x.nombre.toLowerCase() === n.toLowerCase());
+          if (!p) { p = { id: L.nuevoID(), nombre: n }; D.personas.push(p); }
+          if (!multiple) elegidos.clear();
+          elegidos.add(p.id); alCambiar();
+        }
+        pintar();
+      };
+      input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ok(); } });
+      input.addEventListener("blur", ok);
+      nuevo.replaceWith(input); input.focus();
+    } }, icono("plus"), "Amigo");
+    cont.append(nuevo);
+  };
+  pintar();
+  cont.repintar = pintar; // para que los dos grupos (quién pagó / entre quiénes) vean a los amigos nuevos
+  return cont;
+}
+
+function subCompartidos(c) {
+  c.append(volver(), cabeza("Compartidos", null, botonMas("Nuevo gasto compartido", () => hojaCompartido())),
+    h("p", { class: "intro", text: "Cenas, viajes, regalos a medias… Apunta quién pagó y entre quiénes: tu parte cuenta como gasto tuyo y el resto queda como lo que te deben." }));
+  const t = L.totalesCompartidos(D);
+  const izq = h("div"), der = h("div");
+  c.append(h("div", { class: "columnas" }, izq, der));
+  izq.append(h("div", { class: "bloque caja estad" },
+    h("div", {}, h("span", { class: "e", text: "Te deben" }), h("span", { class: "v verde", text: L.euros(t.meDeben) })),
+    h("div", {}, h("span", { class: "e", text: "Debes" }), h("span", { class: "v" + (t.debo ? " terracota" : ""), text: L.euros(t.debo) }))));
+
+  const saldos = L.saldosCompartidos(D);
+  const amigos = h("div", { class: "lista" });
+  if (!D.personas.length) amigos.append(h("div", { class: "vacio", text: "Aún no has añadido amigos. Se añaden al crear el primer gasto compartido." }));
+  for (const p of [...D.personas].sort((a, b) => Math.abs(saldos[b.id] || 0) - Math.abs(saldos[a.id] || 0))) {
+    const v = saldos[p.id] || 0;
+    amigos.append(h("button", { class: "item", onclick: () => hojaPersona(p) }, h("span", { class: "letra", text: p.nombre[0].toUpperCase() }),
+      h("span", { class: "medio" }, h("div", { class: "t1", text: p.nombre }), h("div", { class: "t2", text: v > 0 ? "Te debe" : v < 0 ? "Le debes" : "Estáis en paz" })),
+      h("span", { class: "imp num" + (v > 0 ? " verde" : v < 0 ? " terracota" : ""), text: v ? L.euros(Math.abs(v)) : "—" })));
+  }
+  izq.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Amigos" }), amigos));
+
+  const lista = h("div", { class: "lista" });
+  const recientes = [...D.compartidos].sort((a, b) => (a.fecha < b.fecha ? 1 : -1)).slice(0, 40);
+  if (!recientes.length) lista.append(h("div", { class: "caja vacio", text: "Toca + para apuntar el primero, por ejemplo «Cena 60 €, pagué yo, entre 4»." }));
+  for (const g of recientes) {
+    const n = Object.keys(g.partes || {}).length;
+    lista.append(h("button", { class: "item", onclick: () => hojaCompartido(g) }, h("span", { class: "letra", style: { background: "var(--acento-suave)", color: colorCat(g.categoria) }, text: (g.categoria[0] || "?").toUpperCase() }),
+      h("span", { class: "medio" }, h("div", { class: "t1", text: g.concepto }), h("div", { class: "t2", text: `${L.fechaES(g.fecha)} · pagó ${g.pagador === "yo" ? "tú" : nombrePersona(g.pagador)} · entre ${n}` })),
+      h("span", { class: "imp num" }, L.euros(g.total), h("small", { text: g.partes && g.partes.yo ? `tu parte ${L.euros(g.partes.yo)}` : "no participas" }))));
+  }
+  der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Gastos compartidos" }), lista));
+}
+
+// Nuevo gasto compartido (o editar uno). «previo» rellena el formulario (desde «Nuevo movimiento»).
+function hojaCompartido(g, previo) {
+  const editando = !!g;
+  const pagador = new Set([g ? g.pagador : "yo"]);
+  const participantes = new Set(g ? Object.keys(g.partes || {}) : ["yo", ...D.personas.slice(0, 0).map((p) => p.id)]);
+  let categoria = g ? g.categoria : (previo && previo.categoria) || D.categorias.find((c) => c === "Ocio") || D.categorias[0];
+  let modoIgual = g ? (() => { const r = L.repartir(g.total, Object.keys(g.partes)); return Object.keys(g.partes).every((k) => r[k] === g.partes[k]); })() : true;
+  let anotarMiParte = g ? !!g.mov : true;
+  abrirHoja(editando ? "Gasto compartido" : "Nuevo gasto compartido", (hoja, cerrar) => {
+    const total = entradaImporte(g ? g.total : previo && previo.importe, true);
+    const concepto = h("input", { type: "text", placeholder: "Ej.: Cena en el italiano", value: g ? g.concepto : (previo && previo.concepto) || "", autocomplete: "off" });
+    const fecha = h("input", { type: "date", value: g ? g.fecha : (previo && previo.fecha) || L.hoyISO() });
+    const cats = selectorCategoria(categoria, (c) => (categoria = c), { sinIngresos: true });
+    const reparto = h("div");
+    const resumen = h("div", { class: "aviso-vivo" });
+    const cantidades = new Map(g && !modoIgual ? Object.entries(g.partes).map(([k, v]) => [k, L.aTexto(v)]) : []);
+    const interruptorMiParte = h("div");
+
+    // calcula las partes según el modo; devuelve null si no cuadran
+    const calcularPartes = () => {
+      const tot = L.aCentimos(total.value);
+      const ids = [...participantes];
+      if (!(tot > 0) || !ids.length) return { partes: null, tot };
+      if (modoIgual) return { partes: L.repartir(tot, ids), tot };
+      const partes = {};
+      let suma = 0;
+      for (const id of ids) { const v = L.aCentimos(cantidades.get(id) || "") || 0; partes[id] = v; suma += v; }
+      return { partes, tot, suma };
+    };
+    const actualizar = () => {
+      const { partes, tot, suma } = calcularPartes();
+      resumen.className = "aviso-vivo";
+      if (!(tot > 0)) resumen.textContent = "Escribe cuánto costó en total";
+      else if (!participantes.size) resumen.textContent = "Elige entre quiénes se divide";
+      else if (!modoIgual && suma !== tot) { resumen.className = "aviso-vivo ocre"; resumen.textContent = suma < tot ? `Faltan ${L.euros(tot - suma)} por repartir` : `Te pasas ${L.euros(suma - tot)} del total`; }
+      else if (modoIgual) resumen.textContent = `${L.euros(Math.max(...Object.values(partes)))} cada uno (${participantes.size} ${participantes.size === 1 ? "persona" : "personas"})`;
+      else resumen.textContent = "Las cuentas cuadran";
+      const miParte = partes && partes.yo;
+      interruptorMiParte.replaceChildren(miParte ? interruptor(`Anotar mi parte (${L.euros(miParte)}) como gasto`, anotarMiParte, (v) => (anotarMiParte = v)) : h("p", { class: "sub", text: "No participas en este gasto: no se apunta nada en tus gastos." }));
+      pintarReparto();
+    };
+    const pintarReparto = () => {
+      reparto.replaceChildren();
+      if (modoIgual) return;
+      for (const id of participantes) {
+        const input = h("input", { type: "text", inputmode: "decimal", placeholder: "0,00", class: "num", value: cantidades.get(id) || "", "aria-label": "Parte de " + nombrePersona(id) });
+        input.addEventListener("input", () => { cantidades.set(id, input.value); const r = calcularPartes(); resumen.textContent = r.suma === r.tot ? "Las cuentas cuadran" : r.suma < r.tot ? `Faltan ${L.euros(r.tot - r.suma)} por repartir` : `Te pasas ${L.euros(r.suma - r.tot)} del total`; resumen.className = "aviso-vivo" + (r.suma === r.tot ? " verde" : " ocre"); });
+        reparto.append(h("label", { class: "campo fila-parte" }, h("span", { text: nombrePersona(id) }), input));
+      }
+    };
+    total.addEventListener("input", actualizar);
+    const selPagador = selectorPersonas(pagador, false, () => { actualizar(); selParticipantes.repintar(); });
+    const selParticipantes = selectorPersonas(participantes, true, () => { actualizar(); selPagador.repintar(); });
+
+    const guardarG = async () => {
+      const con = concepto.value.trim(); if (!con) { aviso("Escribe un concepto"); concepto.focus(); return; }
+      const { partes, tot, suma } = calcularPartes();
+      if (!(tot > 0)) { aviso("Escribe el importe total"); total.focus(); return; }
+      if (!participantes.size) { aviso("Elige entre quiénes se divide"); return; }
+      if (!modoIgual && suma !== tot) { aviso("Las partes tienen que sumar el total"); return; }
+      const quien = [...pagador][0];
+      if (quien !== "yo" && !participantes.has("yo") && !participantes.has(quien)) { /* gasto entre otros: válido, no te afecta */ }
+      categoria = L.asegurarCategoria(D, categoria);
+      const datos = { fecha: fecha.value || L.hoyISO(), concepto: con, categoria, total: tot, pagador: quien, partes };
+      const antes = JSON.stringify(D);
+      let obj = g;
+      if (editando) Object.assign(g, datos); else { obj = { id: L.nuevoID(), mov: null, ...datos }; D.compartidos.push(obj); }
+      // tu parte como gasto tuyo (se crea, se actualiza o se quita)
+      const miParte = partes.yo || 0;
+      const existente = obj.mov && D.movimientos.find((m) => m.id === obj.mov);
+      if (miParte && anotarMiParte) {
+        const valores = { fecha: obj.fecha, concepto: `${con} (mi parte)`, categoria, importe: miParte, tipo: "gasto", compartido: obj.id };
+        if (existente) Object.assign(existente, valores); else { const m = { id: L.nuevoID(), ...valores }; D.movimientos.push(m); obj.mov = m.id; }
+      } else if (existente) { D.movimientos = D.movimientos.filter((m) => m.id !== existente.id); obj.mov = null; }
+      else obj.mov = null;
+      await guardar(); cerrar(); render();
+      aviso(editando ? "Gasto compartido actualizado" : `Apuntado: ${con}`, "Deshacer", async () => { D = L.normalizar(JSON.parse(antes)); await guardar(); render(); });
+    };
+
+    const textoParaAmigos = () => {
+      const { partes, tot } = calcularPartes();
+      if (!partes) return null;
+      const quien = [...pagador][0];
+      const lineas = [`${concepto.value.trim() || "Gasto"}: ${L.euros(tot)} entre ${participantes.size}.`];
+      for (const [id, v] of Object.entries(partes)) if (id !== quien) lineas.push(`· ${nombrePersona(id) === "Tú" ? "Yo" : nombrePersona(id)} ${id === "yo" ? "debo" : "debe"} ${L.euros(v)} a ${quien === "yo" ? "mí" : nombrePersona(quien)}`);
+      return lineas.join("\n");
+    };
+
+    hoja.append(total, resumen, campo("Concepto", concepto),
+      h("label", { class: "campo" }, h("span", { text: "¿Quién pagó?" })), selPagador,
+      h("label", { class: "campo" }, h("span", { text: "¿Entre quiénes se divide?" })), selParticipantes,
+      h("label", { class: "campo" }, h("span", { text: "Reparto" })), segmento(["A partes iguales", "Cantidades exactas"], modoIgual ? 0 : 1, (i) => { modoIgual = i === 0; actualizar(); }), reparto,
+      interruptorMiParte, h("label", { class: "campo", style: { marginTop: "12px" } }, h("span", { text: "Categoría" })), cats, campo("Fecha", fecha),
+      h("div", { class: "botones" },
+        h("button", { class: "boton primario", onclick: guardarG }, icono("check"), editando ? "Guardar cambios" : "Apuntar"),
+        h("button", { class: "boton", onclick: () => { const t = textoParaAmigos(); if (t) compartirTexto(t); else aviso("Completa el importe y entre quiénes"); } }, icono("compartir"), "Enviar a los amigos"),
+        editando ? h("button", { class: "boton peligro", onclick: () => {
+          cerrar();
+          conDeshacer(`Borrado: ${g.concepto}`, () => { D.compartidos = D.compartidos.filter((x) => x.id !== g.id); if (g.mov) D.movimientos = D.movimientos.filter((m) => m.id !== g.mov); });
+        } }, icono("borrar"), "Borrar") : null));
+    actualizar();
+    if (!editando && !(previo && previo.importe)) setTimeout(() => total.focus(), 250);
+  });
+}
+
+// Un amigo: lo que os debéis, saldar cuentas e historial
+function hojaPersona(p) {
+  abrirHoja(p.nombre, (hoja, cerrar) => {
+    const v = L.saldosCompartidos(D)[p.id] || 0;
+    const hist = L.historialPersona(D, p.id);
+    hoja.append(h("div", { class: "etiqueta", text: v > 0 ? `${p.nombre} te debe` : v < 0 ? `Le debes a ${p.nombre}` : "Estáis en paz" }),
+      h("div", { class: "cifra media" + (v < 0 ? " terracota" : ""), text: L.euros(Math.abs(v)) }));
+    if (v !== 0) {
+      const importe = entradaImporte(Math.abs(v));
+      hoja.append(h("h2", { class: "titulo", style: { marginTop: "14px" }, text: "Saldar cuentas" }),
+        h("p", { class: "sub", text: v > 0 ? "Cuando te lo devuelva (Bizum, efectivo…), apúntalo aquí. No cuenta como ingreso: es dinero que adelantaste." : "Cuando se lo devuelvas, apúntalo aquí. No cuenta como gasto: tu parte ya está apuntada." }),
+        campo("Importe (€)", importe),
+        h("div", { class: "botones dos" },
+          h("button", { class: "boton primario", onclick: async () => {
+            const imp = leerImporte(importe, "importe"); if (imp == null) return;
+            D.liquidaciones.push({ id: L.nuevoID(), fecha: L.hoyISO(), persona: p.id, importe: imp, sentido: v > 0 ? "me-paga" : "le-pago" });
+            await guardar(); cerrar(); render();
+            const nuevo = L.saldosCompartidos(D)[p.id] || 0;
+            aviso(nuevo === 0 ? `¡En paz con ${p.nombre}!` : `Apuntado. Ahora ${textoSaldo(nuevo)}`);
+          } }, icono("check"), v > 0 ? "Me ha pagado" : "Le he pagado"),
+          h("button", { class: "boton", onclick: () => {
+            const detalle = hist.filter((x) => x.compartido).slice(0, 6).map((x) => `· ${x.texto} (${L.fechaES(x.fecha)}): ${x.efecto > 0 ? "me debes" : "te debo"} ${L.euros(Math.abs(x.efecto))}`).join("\n");
+            compartirTexto(v > 0 ? `Hola ${p.nombre}, según mis cuentas me debes ${L.euros(v)}:\n${detalle}` : `Hola ${p.nombre}, según mis cuentas te debo ${L.euros(-v)}:\n${detalle}`);
+          } }, icono("compartir"), "Enviar resumen")));
+    }
+    hoja.append(h("h2", { class: "titulo", style: { marginTop: "16px" }, text: "Historial" }));
+    const ul = h("div", { class: "lista" });
+    if (!hist.length) ul.append(h("div", { class: "vacio", text: "Todavía no hay nada con " + p.nombre }));
+    for (const x of hist) ul.append(h("button", { class: "item", onclick: () => {
+      if (x.compartido) { cerrar(); hojaCompartido(D.compartidos.find((g) => g.id === x.compartido)); }
+      else { cerrar(); conDeshacer("Pago borrado", () => { D.liquidaciones = D.liquidaciones.filter((l) => l.id !== x.liquidacion); }); }
+    } },
+      h("span", { class: "medio" }, h("div", { class: "t1", text: x.texto }), h("div", { class: "t2", text: `${L.fechaES(x.fecha)} · ${x.detalle}${x.liquidacion ? " · toca para borrar" : ""}` })),
+      h("span", { class: "imp num" + (x.efecto > 0 ? " verde" : " terracota"), text: (x.efecto > 0 ? "+" : "−") + L.euros(Math.abs(x.efecto)) })));
+    hoja.append(ul, h("p", { class: "sub", text: "+ suma a lo que te debe · − suma a lo que le debes" }));
+    // renombrar o borrar
+    const nombre = h("input", { type: "text", value: p.nombre, autocomplete: "off" });
+    hoja.append(h("h2", { class: "titulo", style: { marginTop: "16px" }, text: "Ajustes" }), campo("Nombre", nombre),
+      h("div", { class: "botones dos" },
+        h("button", { class: "boton", text: "Guardar nombre", onclick: async () => { const n = nombre.value.trim(); if (!n) return; p.nombre = n; await guardar(); cerrar(); render(); aviso("Nombre cambiado"); } }),
+        h("button", { class: "boton peligro", onclick: async () => {
+          const usado = D.compartidos.some((g) => g.pagador === p.id || (g.partes && p.id in g.partes)) || D.liquidaciones.some((l) => l.persona === p.id);
+          if (usado) { aviso(`${p.nombre} tiene gastos apuntados: bórralos antes`); return; }
+          cerrar(); conDeshacer(`${p.nombre} borrado`, () => { D.personas = D.personas.filter((x) => x.id !== p.id); });
+        } }, icono("borrar"), "Borrar amigo")));
+  });
+}
+
+// ═════════════════════════ Recordatorios en el calendario ═════════════════════════
+// La app no puede mandar notificaciones sin un servidor, pero sí crear un archivo de calendario (.ics)
+// con tus fijos y cuotas. Lo añades a tu calendario y es él quien te avisa, sin conexión.
+function hojaCalendario() {
+  abrirHoja("Recordatorios en tu calendario", (hoja, cerrar) => {
+    let avisar = "antes", ingresos = false;
+    const nGastos = D.fijos.filter((f) => f.tipo === "gasto").length + D.prestamos.filter((p) => p.cuota > 0).length;
+    if (!D.fijos.length && !D.prestamos.some((p) => p.cuota > 0)) {
+      hoja.append(h("p", { class: "texto-largo", text: "Primero crea tus gastos fijos (alquiler, suscripciones…) en la pestaña Fijos. Después podrás añadirlos a tu calendario." }),
+        h("div", { class: "botones" }, h("button", { class: "boton primario", text: "Ir a Fijos", onclick: () => { cerrar(); irA("fijos"); } })));
+      return;
+    }
+    const sis = sistema();
+    hoja.append(h("p", { class: "texto-largo", text: `Crea un archivo con tus ${nGastos} pagos fijos y cuotas, repetidos cada mes. Al añadirlo a tu calendario, él te avisará de cada pago. No se envía nada a ningún sitio.` }),
+      h("label", { class: "campo" }, h("span", { text: "Avisarme" })),
+      segmento(["El día antes", "El mismo día", "Sin aviso"], 0, (i) => (avisar = ["antes", "dia", "nada"][i]), "Cuándo avisar"),
+      h("p", { class: "sub", style: { margin: "-4px 0 10px" }, text: "A las 9:00 de la mañana." }),
+      interruptor("Incluir también los cobros (nómina…)", false, (v) => (ingresos = v)),
+      h("div", { class: "caja texto-largo", style: { marginTop: "14px", fontSize: "14.5px" } },
+        h("b", { text: sis === "ios" ? "En el iPhone: " : sis === "android" ? "En Android: " : "En el ordenador: " }),
+        sis === "ios" ? "toca «Crear recordatorios» y elige «Guardar en Archivos». Luego abre el archivo desde la app Archivos y toca «Añadir todo» al calendario."
+          : sis === "android" ? "toca «Crear recordatorios» y abre el archivo descargado con tu app de calendario. Si es Google Calendar, impórtalo desde calendar.google.com → Configuración → Importar."
+            : "se descargará el archivo «oasis-pagos.ics». Ábrelo con doble clic y se añadirá a Outlook o al Calendario de Windows."),
+      h("p", { class: "sub", text: "Si más adelante cambias tus fijos, borra el calendario «Oasis · pagos del mes» o sus eventos y crea el archivo de nuevo." }),
+      h("div", { class: "botones" }, h("button", { class: "boton primario", onclick: async () => {
+        const r = L.calendarioICS(D, { avisar, ingresos });
+        if (!r.eventos) { aviso("No hay pagos que añadir"); return; }
+        const archivo = new File([r.texto], "oasis-pagos.ics", { type: "text/calendar" });
+        cerrar();
+        try {
+          if (sis !== "ordenador" && navigator.canShare && navigator.canShare({ files: [archivo] })) { await navigator.share({ files: [archivo], title: "Pagos de Oasis" }); aviso(`${r.eventos} recordatorios listos`); return; }
+        } catch (e) { if (e.name === "AbortError") return; }
+        const url = URL.createObjectURL(archivo);
+        const a = h("a", { href: url, download: "oasis-pagos.ics" }); document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+        aviso(`Archivo con ${r.eventos} recordatorios descargado`);
+      } }, icono("campana"), "Crear recordatorios")));
+  });
+}
+
+// ═════════════════════════ Apuntar rápido con una frase ═════════════════════════
+// «café 3,50», «3,50 € de café», «cañas 12 ocio», «+1200 nómina». En el móvil se puede dictar con el micrófono del teclado.
+function apuntarFrase(texto) {
+  const r = L.interpretarFrase(D, texto);
+  if (!r) { aviso("Pon también el importe, por ejemplo «café 3,50»"); return false; }
+  hojaMovimiento(null, r);
+  return true;
+}
+function campoApuntar() {
+  const input = h("input", { type: "text", enterkeyhint: "go", autocomplete: "off", placeholder: "Apunta: «café 3,50»", "aria-label": "Apuntar rápido: concepto e importe" });
+  const enviar = () => { if (input.value.trim() && apuntarFrase(input.value)) input.value = ""; };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); enviar(); } });
+  return h("div", { class: "buscador apuntar" }, h("div", { class: "campo-buscar" }, icono("micro"), input),
+    h("button", { class: "redondo", "aria-label": "Apuntar", onclick: enviar }, icono("check", 2.3)));
+}
+
+// Enlaces con datos y accesos directos del icono: ?apuntar=café 3,50 · ?nuevo=gasto · ?nuevo=compartido
+function abrirDesdeEnlace() {
+  const q = new URLSearchParams(location.search);
+  if (![...q.keys()].length) return;
+  history.replaceState(null, "", location.pathname); // que no se repita al recargar
+  if (q.get("apuntar")) apuntarFrase(q.get("apuntar"));
+  else if (q.get("nuevo") === "gasto") hojaMovimiento();
+  else if (q.get("nuevo") === "compartido") hojaCompartido();
 }
 
 // ═════════════════════════ Importar extracto del banco ═════════════════════════
@@ -1509,7 +1829,8 @@ async function iniciar() {
   // Al empezar un mes nuevo: resumen del anterior
   const t = L.hoy();
   const [pa, pm] = L.sumarMeses(t.getFullYear(), t.getMonth() + 1, -1);
-  if (D.resumenVisto !== L.claveMes(pa, pm) && L.resumenMes(D, pa, pm)) setTimeout(() => hojaResumen(pa, pm, true), 600);
+  if (new URLSearchParams(location.search).toString()) setTimeout(abrirDesdeEnlace, 300);
+  else if (D.resumenVisto !== L.claveMes(pa, pm) && L.resumenMes(D, pa, pm)) setTimeout(() => hojaResumen(pa, pm, true), 600);
   registrarServiceWorker();
 }
 

@@ -27,6 +27,13 @@
   color-scheme: dark;
 }
 
+/* ───── Compartidos y apuntar rápido ───── */
+.fila-parte { display: grid; grid-template-columns: 1fr 130px; align-items: center; gap: 10px; margin-bottom: 8px; }
+.fila-parte > span { margin: 0 !important; font-size: 15px !important; color: var(--texto) !important; }
+.apuntar { margin-bottom: 12px; }
+.aviso-compartidos { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; font-weight: 700; font-size: 15px; color: var(--texto); }
+.aviso-compartidos svg { color: var(--acento); }
+
 /* ───── Balance «todo en uno» ───── */
 .fila-trim { display: grid; grid-template-columns: 1fr 1fr 1fr 84px; gap: 6px; margin-top: 6px; }
 .casilla { border: 1.5px solid transparent; border-radius: 12px; padding: 8px 9px 7px; background: var(--superficie); text-align: left; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
