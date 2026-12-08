@@ -1,5 +1,6 @@
 /* Sigma (control de gastos) — ESTILOS: identidad «tarjeta privada» en marfil (claro) y noir (oscuro), letra Inter Tight.
-   Los colores son variables: el tema oscuro y los 12 tonos metálicos solo cambian sus valores. */
+   Los colores son variables: el tema oscuro y los tonos (temas/temas.js) solo cambian sus valores.
+   La app pone las variables del tono elegido (--acento, --metal-1…3, --tarjeta-fondo…) al abrirse. */
 
 @font-face {
   font-family: "Inter Tight";
@@ -16,9 +17,11 @@
   --sombra: 0 8px 24px rgba(20, 20, 20, .08);
   --radio: 18px;
   --pie: calc(76px + env(safe-area-inset-bottom));
-  /* tarjeta privada en marfil: negra, con detalles metálicos */
-  --tarjeta-fondo: linear-gradient(135deg, #1E1E1E 0%, #111111 100%); --tarjeta-texto: #F2EFE8; --tarjeta-suave: #9A958B;
-  --tarjeta-barra: var(--metal); --tarjeta-pista: #2E2C27; --tarjeta-sigma: var(--metal); --tarjeta-sombra: 0 18px 40px rgba(0, 0, 0, .18);
+  /* tarjeta privada: del color del tono elegido (en marfil, los tonos claros vienen algo oscurecidos y con borde) */
+  --tarjeta-fondo: linear-gradient(135deg, var(--metal-1) 0%, var(--metal-2) 55%, var(--metal-3) 100%); --tarjeta-texto: var(--sobre-metal);
+  --tarjeta-suave: color-mix(in srgb, var(--sobre-metal) 66%, transparent); --tarjeta-barra: var(--sobre-metal);
+  --tarjeta-pista: color-mix(in srgb, var(--sobre-metal) 20%, transparent); --tarjeta-sigma: var(--sobre-metal); --tarjeta-sombra: 0 16px 36px rgba(60, 45, 20, .16);
+  --tarjeta-borde: transparent;
   --logo-fondo: #F7F4EE; --logo-sigma: #141414; --logo-borde: #E6E0D5;
   color-scheme: light;
 }
@@ -28,39 +31,16 @@
   --ocre: #E8955C; --ocre-suave: #33210F; --terracota: #EF7A6E; --terracota-suave: #3A1C18;
   --gana: #93BDA3; --pierde: #C2603A;
   --sombra: 0 8px 24px rgba(0, 0, 0, .5);
-  /* tarjeta privada en noir: de metal satinado */
-  --tarjeta-fondo: linear-gradient(135deg, var(--metal-1) 0%, var(--metal-2) 55%, var(--metal-3) 100%); --tarjeta-texto: var(--sobre-metal);
-  --tarjeta-suave: color-mix(in srgb, var(--sobre-metal) 64%, transparent); --tarjeta-barra: var(--sobre-metal);
-  --tarjeta-pista: color-mix(in srgb, var(--sobre-metal) 20%, transparent); --tarjeta-sigma: var(--sobre-metal); --tarjeta-sombra: 0 18px 40px rgba(0, 0, 0, .45);
+  --tarjeta-sombra: 0 18px 40px rgba(0, 0, 0, .45);
   --logo-fondo: #111111; --logo-sigma: var(--metal); --logo-borde: #26241F;
   color-scheme: dark;
 }
 
-/* ───── 12 tonos metálicos con acabado satinado (Más → Apariencia). Cada uno en marfil (claro) y noir (oscuro) ───── */
+/* ───── Tono por defecto (Oro). Los demás tonos los pone la app desde temas/temas.js ───── */
 :root { --acento: #9D752A; --acento-suave: #F1E6CF; --metal: #D4AF76; --metal-1: #C9AA72; --metal-2: #B8975C; --metal-3: #AA8C57; --sobre-metal: #141414; }
 :root[data-tema="oscuro"] { --acento: #D4AF76; --acento-suave: #262016; }
-:root[data-metal="champan"] { --acento: #897149; --acento-suave: #F1EADB; --metal: #D4C3A7; --metal-1: #D3C6AE; --metal-2: #C5B395; --metal-3: #B7A587; --sobre-metal: #141414; }
-:root[data-metal="champan"][data-tema="oscuro"] { --acento: #D4C3A7; --acento-suave: #26221B; }
-:root[data-metal="bronce"] { --acento: #845C32; --acento-suave: #F0E1CF; --metal: #C9A67B; --metal-1: #BE9F7B; --metal-2: #AB8A64; --metal-3: #997C5B; --sobre-metal: #141414; }
-:root[data-metal="bronce"][data-tema="oscuro"] { --acento: #C9A67B; --acento-suave: #261D15; }
-:root[data-metal="cobre"] { --acento: #9A5637; --acento-suave: #F5E1D8; --metal: #D99F84; --metal-1: #CC9E81; --metal-2: #B88466; --metal-3: #A8775C; --sobre-metal: #141414; }
-:root[data-metal="cobre"][data-tema="oscuro"] { --acento: #D99F84; --acento-suave: #291B15; }
-:root[data-metal="rosa"] { --acento: #956454; --acento-suave: #F5E6DF; --metal: #D7B1A1; --metal-1: #D4B8AA; --metal-2: #C7A494; --metal-3: #B79585; --sobre-metal: #141414; }
-:root[data-metal="rosa"][data-tema="oscuro"] { --acento: #D7B1A1; --acento-suave: #271D1B; }
-:root[data-metal="laton"] { --acento: #77642B; --acento-suave: #EFEBD2; --metal: #CCBD84; --metal-1: #C4B785; --metal-2: #B1A36E; --metal-3: #A09263; --sobre-metal: #141414; }
-:root[data-metal="laton"][data-tema="oscuro"] { --acento: #CCBD84; --acento-suave: #232116; }
-:root[data-metal="platino"] { --acento: #6D6961; --acento-suave: #EEECE7; --metal: #D2CDC4; --metal-1: #D3CEC6; --metal-2: #C7C2B8; --metal-3: #BAB4AA; --sobre-metal: #141414; }
-:root[data-metal="platino"][data-tema="oscuro"] { --acento: #D2CDC4; --acento-suave: #22211E; }
-:root[data-metal="perla"] { --acento: #807260; --acento-suave: #F3EDE4; --metal: #DAD0C1; --metal-1: #D9D0C4; --metal-2: #CFC4B6; --metal-3: #C3B7A7; --sobre-metal: #141414; }
-:root[data-metal="perla"][data-tema="oscuro"] { --acento: #DAD0C1; --acento-suave: #24211D; }
-:root[data-metal="arena"] { --acento: #7C6845; --acento-suave: #F1E8D7; --metal: #D1BE9F; --metal-1: #CFC0A6; --metal-2: #C3B195; --metal-3: #B5A387; --sobre-metal: #141414; }
-:root[data-metal="arena"][data-tema="oscuro"] { --acento: #D1BE9F; --acento-suave: #25211B; }
-:root[data-metal="miel"] { --acento: #926425; --acento-suave: #F6E5C8; --metal: #DFB474; --metal-1: #D6B47C; --metal-2: #CCA365; --metal-3: #BC945B; --sobre-metal: #141414; }
-:root[data-metal="miel"][data-tema="oscuro"] { --acento: #DFB474; --acento-suave: #291F14; }
-:root[data-metal="caramelo"] { --acento: #895C38; --acento-suave: #F2E1D2; --metal: #CDA684; --metal-1: #C49E80; --metal-2: #B38C6C; --metal-3: #A27F62; --sobre-metal: #141414; }
-:root[data-metal="caramelo"][data-tema="oscuro"] { --acento: #CDA684; --acento-suave: #261D15; }
-:root[data-metal="moca"] { --acento: #6D5647; --acento-suave: #EEE3DA; --metal: #C2AA97; --metal-1: #AE9683; --metal-2: #9C8674; --metal-3: #8D796A; --sobre-metal: #F7F1EA; }
-:root[data-metal="moca"][data-tema="oscuro"] { --acento: #C2AA97; --acento-suave: #221B18; }
+/* Noir puro: negro total (pantallas OLED) */
+:root[data-tema="oscuro"][data-noir="puro"] { --fondo: #000000; --superficie: #0B0B0B; --linea: #1F1D1A; --futuro: #2B2824; --logo-fondo: #000000; --logo-borde: #1F1D1A; }
 
 /* ───── Compartidos y apuntar rápido ───── */
 .fila-parte { display: grid; grid-template-columns: 1fr 130px; align-items: center; gap: 10px; margin-bottom: 8px; }
@@ -384,7 +364,7 @@ input.importe { font-size: 44px; height: 76px; font-weight: 600; text-align: cen
 .logo { display: block; flex: none; border-radius: 22%; }
 
 /* La tarjeta privada */
-.tarjeta { position: relative; overflow: hidden; border-radius: 22px; background: var(--tarjeta-fondo); color: var(--tarjeta-texto); padding: 20px 22px 18px; box-shadow: var(--tarjeta-sombra); margin: 14px 0 4px; min-height: 196px; display: flex; flex-direction: column; text-align: left; width: 100%; border: 0; }
+.tarjeta { position: relative; overflow: hidden; border-radius: 22px; background: var(--tarjeta-fondo); color: var(--tarjeta-texto); padding: 20px 22px 18px; box-shadow: var(--tarjeta-sombra), inset 0 0 0 1px var(--tarjeta-borde); isolation: isolate; margin: 14px 0 4px; min-height: 196px; display: flex; flex-direction: column; text-align: left; width: 100%; border: 0; }
 .tarjeta .agua { position: absolute; right: -28px; top: -18px; width: 190px; height: 190px; opacity: .13; pointer-events: none; }
 .tarjeta .agua polyline { stroke: var(--tarjeta-sigma); }
 .tarjeta .t-et { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; font-weight: 600; color: var(--tarjeta-suave); }
@@ -483,3 +463,123 @@ main > * { animation: entrar .28s ease-out both; }
   #informe .tot { border-top: 1pt solid #141414; border-bottom: 3pt double #141414; font-weight: 600; }
   #informe .pie-i { margin-top: 18pt; font-size: 9pt; color: #6B665E; }
 }
+
+/* ═════════ Sigma 3.1 ═════════ */
+/* Capas de la tarjeta: fondo billete (guilloché), Σ de agua y brillo satinado. El contenido va por encima */
+.tarjeta > :not(.billete, .agua, .brillo) { position: relative; }
+.tarjeta .billete { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--tarjeta-texto); opacity: .2; pointer-events: none; }
+.tarjeta .brillo { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .5) 46%, rgba(255, 255, 255, .12) 54%, transparent 68%);
+  mix-blend-mode: soft-light; transform: translateX(-120%); animation: brillo 7s cubic-bezier(.4, 0, .2, 1) 1.2s infinite; }
+@keyframes brillo { 0% { transform: translateX(-120%); } 30%, 100% { transform: translateX(120%); } }
+:root[data-acabado="foto"] .tarjeta .agua { opacity: .08; }
+.tarjeta.en-hoja { min-height: 150px; margin: 2px 0 14px; cursor: default; }
+.tarjeta.en-hoja .t-cifra { font-size: 44px; }
+::view-transition-group(tarjeta) { animation-duration: .42s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+
+/* Degradado metálico en gráficos (los colores salen del tono) */
+#sg-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.sg1 { stop-color: color-mix(in srgb, var(--acento) 62%, #FFFFFF); }
+.sg2 { stop-color: var(--acento); }
+.sg3 { stop-color: color-mix(in srgb, var(--acento) 70%, #000000); }
+.indice .anillo .valor-a { stroke: url(#sg-metal-d); }
+.barra.metal > i, .hitos .lleno { background: linear-gradient(90deg, color-mix(in srgb, var(--acento) 62%, #FFFFFF), var(--acento) 55%, color-mix(in srgb, var(--acento) 72%, #000000)); }
+
+/* Apariencia: carpetas de temas */
+.carpetas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px; }
+.carpeta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 14px 12px; border-radius: 16px; border: 1.5px solid var(--linea); background: var(--superficie); text-align: left; color: var(--texto); }
+.carpeta.activa { border-color: var(--texto); }
+.carpeta .abanico { position: relative; width: 84px; height: 50px; margin-bottom: 8px; }
+.carpeta .abanico i { position: absolute; left: 0; top: 6px; width: 60px; height: 38px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); border: 1px solid rgba(0, 0, 0, .08); }
+.carpeta .abanico i:nth-child(1) { transform: rotate(-10deg); }
+.carpeta .abanico i:nth-child(2) { left: 12px; transform: rotate(-2deg); }
+.carpeta .abanico i:nth-child(3) { left: 24px; transform: rotate(7deg); }
+.carpeta .c-nom { font-weight: 650; font-size: 15.5px; }
+.carpeta .c-sub { font-size: 12.5px; color: var(--suave); font-weight: 600; }
+.tonos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px 10px; margin-top: 10px; }
+.tono-op { display: flex; flex-direction: column; gap: 6px; background: none; border: 0; padding: 0; font-size: 13px; font-weight: 600; color: var(--texto); text-align: left; }
+.muestra-t { position: relative; display: block; width: 100%; aspect-ratio: 1.68; border-radius: 10px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08); }
+.muestra-t .billete { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .22; }
+.muestra-t b { position: absolute; right: 8px; bottom: 4px; font-size: 14px; font-weight: 600; }
+.tono-op.elegida .muestra-t { outline: 2px solid var(--texto); outline-offset: 2px; }
+
+/* Movimientos: total de cada día, iconos y céntimos más pequeños */
+.dia { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.dia .tot-dia { font-weight: 650; }
+.imp .cts { font-size: .8em; opacity: .72; }
+.letra svg { width: 19px; height: 19px; }
+
+/* Estados vacíos dibujados */
+.vacio-dibujo { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 14px 8px 8px; }
+.vacio-dibujo svg { width: 170px; height: 134px; }
+.vacio-dibujo .aro { stroke: var(--suave); stroke-width: 1.5; stroke-dasharray: 3 6; }
+.vacio-dibujo .base { stroke: var(--texto); stroke-width: 1.5; }
+.vacio-dibujo .gl { stroke: var(--acento); stroke-width: 3; }
+.vacio-dibujo .gl.fino { stroke-width: 1.5; }
+.vacio-dibujo .chispa { stroke: var(--suave); stroke-width: 1.5; }
+.vacio-dibujo .suelo { stroke: var(--linea); stroke-width: 1.5; }
+.vacio-dibujo .v-tit { font-size: 18px; font-weight: 650; margin-top: 10px; }
+.vacio-dibujo p { font-size: 14px; color: var(--suave); line-height: 1.5; margin: 6px 0 0; max-width: 300px; }
+.vacio-dibujo .boton { margin-top: 16px; width: auto; padding: 0 22px; }
+
+/* Apartado opcional «Gráficos» */
+.graficos-cat { padding: 2px 14px; }
+.fila-spark { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 0; border: 0; border-bottom: 1px solid var(--linea); background: none; text-align: left; color: var(--texto); }
+.fila-spark:last-child { border-bottom: 0; }
+.fila-spark .medio { flex: 1; min-width: 0; }
+.fila-spark .t1 { font-weight: 550; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fila-spark .t2 { font-size: 12.5px; font-weight: 650; color: var(--suave); }
+.fila-spark .spark { width: 64px; height: 26px; flex: none; }
+.fila-spark .spark polyline { fill: none; stroke: var(--texto); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.fila-spark .spark circle { fill: var(--acento); }
+.fila-spark .imp { width: 78px; flex: none; text-align: right; font-size: 14.5px; font-weight: 550; white-space: nowrap; }
+
+/* Sello Σ «Conseguido» */
+.caja.con-sello { position: relative; overflow: hidden; }
+.sello { position: absolute; right: 14px; top: 46px; width: 86px; height: 86px; border-radius: 50%; border: 2.5px solid var(--acento); color: var(--acento);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; transform: rotate(-14deg); pointer-events: none;
+  background: color-mix(in srgb, var(--superficie) 78%, transparent); z-index: 1; }
+.sello::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 1px solid var(--acento); }
+.sello b { font-size: 26px; font-weight: 600; line-height: 1; }
+.sello span { font-size: 8.5px; letter-spacing: .16em; font-weight: 750; text-transform: uppercase; margin-top: 3px; }
+.sello small { font-size: 8.5px; letter-spacing: .08em; text-transform: uppercase; margin-top: 1px; }
+.sello.nuevo { animation: sello .55s cubic-bezier(.2, 1.4, .4, 1) .25s both; }
+@keyframes sello { from { opacity: 0; transform: rotate(-14deg) scale(1.9); } to { opacity: 1; transform: rotate(-14deg) scale(1); } }
+
+/* Bloqueo: la tarjeta se da la vuelta al acertar */
+.llave { width: min(64vw, 250px); aspect-ratio: 1.68; perspective: 1100px; margin-bottom: 20px; flex: none; }
+.llave .giro { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .7s cubic-bezier(.6, 0, .2, 1); }
+.llave.girada .giro { transform: rotateY(180deg); }
+.llave .cara { position: absolute; inset: 0; border-radius: 18px; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.llave .dorso-l { background: linear-gradient(135deg, #1C1C1C, #0F0F0F); border: 1px solid #2A2722; color: #D4AF76; display: grid; place-items: center; }
+.llave .dorso-l .billete { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .16; color: var(--metal); }
+.llave .dorso-l .logo { position: relative; }
+.llave .l-et { position: absolute; left: 16px; top: 13px; font-size: 9.5px; letter-spacing: .16em; text-transform: uppercase; font-weight: 600; color: #8C877E; }
+.llave .l-num { position: absolute; left: 16px; bottom: 12px; font-size: 11px; letter-spacing: .18em; color: #8C877E; }
+.llave .l-marca { position: absolute; right: 16px; bottom: 12px; font-size: 11px; letter-spacing: .28em; font-weight: 700; color: var(--metal); }
+.llave .frente-l { transform: rotateY(180deg); margin: 0; min-height: 0; padding: 14px 16px; box-shadow: none; border-radius: 18px; }
+.llave .frente-l .t-pie { margin-top: auto; font-size: 12px; }
+.llave .frente-l .agua { width: 130px; height: 130px; }
+.bloqueo .llave .logo { margin: 0; }
+.bloqueo.saliendo { animation: desvanecer .24s forwards; }
+@media (max-height: 720px) { .llave { width: min(50vw, 190px); margin-bottom: 12px; } .teclado { gap: 8px 22px; } .teclado button { width: 66px; height: 66px; } .puntos-pin { margin-bottom: 18px; } }
+
+/* Deslizar para cambiar de mes */
+#contenido.entra-der { animation: entraDer .28s cubic-bezier(.2, .8, .2, 1); }
+#contenido.entra-izq { animation: entraIzq .28s cubic-bezier(.2, .8, .2, 1); }
+@keyframes entraDer { from { transform: translateX(40px); opacity: .35; } }
+@keyframes entraIzq { from { transform: translateX(-40px); opacity: .35; } }
+@keyframes desvanecer { to { opacity: 0; } }
+
+/* Tarjeta de novedades */
+.novedades .paso { padding-top: calc(env(safe-area-inset-top) + 28px); }
+.novedades .mini-nov { min-height: 150px; margin: 0 0 22px; cursor: default; }
+.novedades .mini-nov .t-cifra { font-size: 46px; }
+.novedades .mini-nov .t-pie { margin-top: auto; }
+.lista-nov { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 15px; }
+.lista-nov li { display: flex; gap: 13px; align-items: flex-start; }
+.lista-nov .ico { width: 36px; height: 36px; border-radius: 18px; background: var(--acento-suave); color: var(--acento); display: grid; place-items: center; flex: none; }
+.lista-nov .ico svg { width: 18px; height: 18px; }
+.lista-nov b { display: block; font-size: 15.5px; font-weight: 650; }
+.lista-nov .t2 { display: block; font-size: 13.5px; color: var(--suave); line-height: 1.45; margin-top: 2px; }
+.novedades .pie-b { position: sticky; bottom: 0; background: linear-gradient(transparent, var(--fondo) 28%); padding-bottom: 4px; }
+.bienvenida.saliendo { animation: desvanecer .26s forwards; }

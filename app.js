@@ -62,6 +62,14 @@ const RUTAS = {
   cuentas: "M2 7h20v12H2zM2 11h20M6 15h4", qr: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4h-4",
   teclado: "M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10",
   micro: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
+  // categorías
+  carrito: "M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.4a2 2 0 0 0 2-1.5L21 8H6.2M9.5 21h.01M17.5 21h.01", casa: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
+  bus: "M6 17V6a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v11zM6 12h12M8 20v-3M16 20v-3M9 15h.01M15 15h.01", copa: "M8 3h8l-1 7a3 3 0 0 1-6 0zM12 13v8M8 21h8",
+  play: "M3 5h18v14H3zM10 9l5 3-5 3z", salud: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z",
+  ropa: "M8 3l-5 3 2 4 3-1v12h8V9l3 1 2-4-5-3a4 4 0 0 1-8 0z", ingreso: "M12 3v12M7 10l5 5 5-5M4 17v3h16v-3",
+  cafe: "M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 9h2a2 2 0 0 1 0 4h-2M8 2v3M12 2v3", regalo: "M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7C10 3 7 3 7 5s3 2 5 2zM12 7c2-4 5-4 5-2s-3 2-5 2z",
+  libro: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5", avion: "M2 16l20-8-7 13-3-6zM12 15l10-7",
+  pesa: "M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11",
 };
 function icono(nombre, grosor = 1.9) {
   const e = s("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": nombre === "mas" ? 3.2 : grosor, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
@@ -82,11 +90,12 @@ const COLOR_NIVEL = { ok: null, cerca: "var(--ocre)", pasado: "var(--terracota)"
 // ═════════════════════════ Estado ═════════════════════════
 
 let D = null; // datos: movimientos, fijos, préstamos, metas…
-let AJ = { tema: "auto", metal: "oro", pin: false, instalarVisto: false, nombre: "", saludo: true, privado: false }; // ajustes de este dispositivo
+let AJ = { tema: "auto", tono: "oro", acabado: "billete", noirPuro: false, graficos: false, pin: false, instalarVisto: false, nombre: "", saludo: true, privado: false }; // ajustes de este dispositivo
 const t0 = L.hoy();
 const est = {
   pagina: "mes", sub: null, anio: t0.getFullYear(), mes: t0.getMonth() + 1, anioVista: t0.getFullYear(), buscar: "",
   filtro: { tipo: "todos", prioridad: "todas", categoria: "", semana: false },
+  sellos: new Set(), // metas cuyo sello ya se ha animado en esta sesión
 };
 const esMesActual = (a, m) => a === L.hoy().getFullYear() && m === L.hoy().getMonth() + 1;
 const nombreMes = (a, m) => `${L.MESES[m - 1]} ${a}`;
@@ -239,7 +248,7 @@ function selectorCategoria(actual, alElegir, { sinIngresos = false } = {}) {
   return cont;
 }
 function barra(frac, color, marca, gruesa) {
-  const b = h("div", { class: "barra" + (gruesa ? " gruesa" : "") }, h("i", { style: { width: Math.min(100, Math.max(0, frac * 100)) + "%", "--c": color || "var(--acento)" } }));
+  const b = h("div", { class: "barra" + (gruesa ? " gruesa" : "") + (!color || color === "var(--acento)" ? " metal" : "") }, h("i", { style: { width: Math.min(100, Math.max(0, frac * 100)) + "%", "--c": color || "var(--acento)" } }));
   if (marca != null) b.append(h("b", { style: { left: Math.min(100, marca * 100) + "%" } }));
   return b;
 }
@@ -379,7 +388,7 @@ function tiraDias(a, m) {
     const pasado = futuro ? false : dia ? d <= dia : true;
     if (!pasado) { svg.append(s("rect", { x, y: H - 3, width: ancho, height: 3, rx: 1.5, fill: "var(--futuro)" })); continue; }
     const alto = Math.max(3, (H - 4) * porDia[d] / max);
-    svg.append(s("rect", { x, y: H - alto, width: ancho, height: alto, rx: ancho / 2, fill: d === dia ? "var(--texto)" : porDia[d] ? "var(--acento)" : "var(--futuro)" }, null));
+    svg.append(s("rect", { x, y: H - alto, width: ancho, height: alto, rx: ancho / 2, fill: d === dia ? "var(--texto)" : porDia[d] ? "url(#sg-metal-v)" : "var(--futuro)" }, null));
   }
   return svg;
 }
@@ -433,21 +442,28 @@ function pintarMovimientos(cont) {
     (f.prioridad === "todas" || (m.tipo === "gasto" && L.prioridadDe(D, m.categoria) === f.prioridad)) &&
     (!f.categoria || m.categoria === f.categoria) && (!f.semana || m.fecha >= hace7) && (!f.etiqueta || L.etiquetasDe(m).includes(f.etiqueta)));
   cont.replaceChildren();
-  if (!lista.length) { cont.append(h("div", { class: "vacio", text: q || filtrosActivos().length ? "Nada coincide con la búsqueda o los filtros" : "No hay movimientos este mes. Toca + para añadir uno." })); return; }
+  if (!lista.length) {
+    cont.append(q || filtrosActivos().length ? h("div", { class: "vacio", text: "Nada coincide con la búsqueda o los filtros" })
+      : estadoVacio("sigma", "Aún no hay movimientos", `Apunta tu primer gasto o ingreso de ${mesMin(est.mes)}.`, "Añadir movimiento", () => hojaMovimiento()));
+    return;
+  }
+  const totDia = {};
+  for (const m of lista) totDia[m.fecha] = (totDia[m.fecha] || 0) + (m.tipo === "ingreso" ? m.importe : -m.importe);
   const hoyI = L.hoyISO(), ayer = L.iso(new Date(L.hoy().getFullYear(), L.hoy().getMonth(), L.hoy().getDate() - 1));
   let dia = "", ul;
   for (const m of lista) {
     if (m.fecha !== dia) {
       dia = m.fecha;
-      cont.append(h("div", { class: "dia", text: dia === hoyI ? "Hoy" : dia === ayer ? "Ayer" : L.fechaLarga(dia).replace(/^./, (x) => x.toUpperCase()) }));
+      cont.append(h("div", { class: "dia" }, h("span", { text: dia === hoyI ? "Hoy" : dia === ayer ? "Ayer" : L.fechaLarga(dia).replace(/^./, (x) => x.toUpperCase()) }),
+        h("span", { class: "num tot-dia", text: totDia[dia] < 0 ? "−" + L.euros(-totDia[dia]) : L.conSigno(totDia[dia]) })));
       ul = h("div", { class: "lista" }); cont.append(ul);
     }
     const ing = m.tipo === "ingreso";
     ul.append(h("button", { class: "item", onclick: () => { const g = m.compartido && D.compartidos.find((x) => x.id === m.compartido); if (g) hojaCompartido(g); else hojaMovimiento(m); } },
-      h("span", { class: "letra", style: { background: "var(--acento-suave)", color: colorCat(m.categoria) }, text: (m.categoria[0] || "?").toUpperCase() }),
+      insigniaCat(m.categoria),
       h("span", { class: "medio" }, h("div", { class: "t1", text: m.concepto }), h("div", { class: "t2" }, m.categoria + (m.fijo ? " · fijo" : m.prestamo ? " · préstamo" : m.compartido ? " · compartido" : "") + (D.cuentas.length > 1 ? " · " + ((D.cuentas.find((x) => x.id === L.cuentaDe(D, m)) || {}).nombre || "") : ""),
         L.etiquetasDe(m).filter((e) => !m.concepto.toLowerCase().includes("#" + e)).slice(0, 2).map((e) => h("span", { class: "etiqueta-chip", text: "#" + e })))),
-      h("span", { class: "imp num" + (ing ? " verde" : ""), text: (ing ? "+" : "−") + L.euros(m.importe) })));
+      importeEl((ing ? "+" : "−") + L.euros(m.importe), ing ? "verde" : "")));
   }
 }
 
@@ -633,7 +649,7 @@ function paginaFijos(c) {
 
   const sx = bloqueSuscripciones();
   if (sx) izq.append(sx);
-  if (!D.fijos.length) { der.append(h("div", { class: "caja vacio", text: "Aún no tienes fijos. Toca + para añadir el primero." })); return; }
+  if (!D.fijos.length) { der.append(h("div", { class: "caja" }, estadoVacio("fijos", "Aún no tienes fijos", "Alquiler, gimnasio, nómina… Lo que se repite cada mes o cada año.", "Añadir un fijo", () => hojaFijo()))); return; }
   const clave = L.claveMes(t.getFullYear(), t.getMonth() + 1);
   const esteMes = D.fijos.filter((f) => L.tocaEnMes(f, t.getFullYear(), t.getMonth() + 1));
   const pend = esteMes.filter((f) => !L.hecho(f, clave)).sort((a, b) => a.dia - b.dia);
@@ -759,7 +775,7 @@ function paginaMetas(c) {
 
   // ── Objetivos ──
   const bo = h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Objetivos, colchón y huchas" }));
-  if (!D.objetivos.length) bo.append(h("div", { class: "caja texto-largo" }, "¿Un viaje, un ordenador, el seguro del coche? Crea un objetivo con + y la app te dirá cuánto apartar cada mes para llegar a tiempo."));
+  if (!D.objetivos.length) bo.append(h("div", { class: "caja", style: { marginBottom: "12px" } }, estadoVacio("meta", "Aún no tienes metas", "Un viaje, un ordenador o el seguro del coche: Sigma te dice cuánto apartar cada mes para llegar a tiempo.", "Crear mi primera meta", () => hojaObjetivo())));
   if (!D.objetivos.some((o) => o.tipo === "colchon")) bo.append(h("button", { class: "nota-aviso", style: { marginBottom: "12px" }, onclick: hojaColchon }, icono("escudo"),
     h("span", {}, h("b", { text: "Crea tu colchón de emergencia" }), h("span", { class: "t2", text: "3 o 6 meses de gastos para imprevistos, calculado con lo que gastas" }))));
   for (const o of D.objetivos) {
@@ -767,7 +783,8 @@ function paginaMetas(c) {
     const linea = o.tipo === "colchon" ? (e.completado ? `¡Completo! Cubre ${o.mesesColchon} meses de gastos` : `Cubre ${String(Math.floor(e.frac * (o.mesesColchon || 3) * 10) / 10).replace(".", ",")} de ${o.mesesColchon || 3} meses · se ajusta solo a tu gasto medio`)
       : e.completado ? (o.tipo === "hucha" ? `¡Lista para ${mesMin(+o.fecha.slice(5))}!` : "¡Conseguido!") : e.meses === 0 ? `Fecha cumplida · faltan ${L.euros(e.falta)}`
       : e.porMes != null ? `${e.atrasado ? "Vas algo por detrás: " : ""}aparta ${L.euros(e.porMes)} al mes hasta ${mesMin(+o.fecha.slice(5))} de ${o.fecha.slice(0, 4)}` : `Faltan ${L.euros(e.falta)}`;
-    bo.append(h("div", { class: "caja", style: { marginBottom: "12px" } },
+    bo.append(h("div", { class: "caja" + (e.completado ? " con-sello" : ""), style: { marginBottom: "12px" } },
+      e.completado ? selloConseguido(o) : null,
       h("button", { style: { all: "unset", display: "block", width: "100%", cursor: "pointer" }, onclick: () => hojaDetalleObjetivo(o) },
         h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "10px" } }, h("span", { style: { fontWeight: "600", fontSize: "17px" } }, o.nombre, o.tipo === "hucha" ? h("span", { class: "etiqueta-chip", text: "hucha" }) : o.tipo === "colchon" ? h("span", { class: "etiqueta-chip", text: "colchón" }) : null),
           h("span", { class: "num", style: { fontWeight: "700" } }, L.euros(e.ahorrado), h("span", { class: "sub", text: ` de ${L.eurosRedondo(o.meta)}` }))),
@@ -778,6 +795,13 @@ function paginaMetas(c) {
   der.append(bo);
 }
 
+// Sello Σ «Conseguido» (se estampa con animación la primera vez que lo ves en cada sesión)
+function selloConseguido(o) {
+  const ult = (o.aportaciones || []).reduce((m, x) => (x.fecha > m ? x.fecha : m), "");
+  const nuevo = !est.sellos.has(o.id); est.sellos.add(o.id);
+  return h("div", { class: "sello" + (nuevo && !sinMovimiento() ? " nuevo" : ""), "aria-hidden": "true" }, h("b", { text: "Σ" }), h("span", { text: "Conseguido" }),
+    ult ? h("small", { text: `${L.MESES[+ult.slice(5, 7) - 1].slice(0, 3)} ${ult.slice(0, 4)}` }) : null);
+}
 function lineaHitos(e) {
   const pos = [0.25, 0.5, 0.75, 1];
   return h("div", {}, h("div", { class: "hitos" }, h("span", { class: "pista" }), h("span", { class: "lleno", style: { width: Math.min(100, e.frac * 100) + "%" } }),
@@ -1030,6 +1054,8 @@ function paginaAnio(c) {
   for (const [k, v] of filas) bc.append(h("div", { class: "fila-cat" }, h("span", { class: "nom" }, h("span", { class: "punto", style: { background: colorCat(k) } }), h("span", { text: k })),
     barra(v / filas[0][1], colorCat(k)), h("span", { class: "imp" }, L.euros(v), h("small", { text: `${Math.round(v * 100 / tg)} %` }))));
   der.append(bc);
+  if (AJ.graficos) der.append(bloqueGraficos());
+  else der.append(h("div", { class: "bloque" }, h("button", { class: "enlace", onclick: () => { AJ.graficos = true; guardarAjustes(); render(); } }, "Ver el apartado Gráficos (minigráficas por categoría)")));
 }
 
 // Detalle de un trimestre
@@ -1101,7 +1127,7 @@ function paginaMas(c) {
     "Tus datos se guardan ", h("b", { text: "solo en este dispositivo" }), ". La app no tiene servidor, ni anuncios, ni estadísticas, y una regla del navegador le ",
     h("b", { text: "impide conectarse a internet" }), ": aunque quisiera, no podría enviar nada.")));
   der.append(h("div", { class: "bloque", style: { display: "flex", gap: "12px", alignItems: "center" } }, logoSigma(34),
-    h("p", { class: "sub", style: { margin: "0" }, text: `Sigma · control de gastos · versión 3.0 · ${D.movimientos.length} movimientos · letra Inter Tight (licencia OFL)` })));
+    h("p", { class: "sub", style: { margin: "0" }, text: `Sigma · control de gastos · versión ${VERSION_APP} · ${D.movimientos.length} movimientos · letra Inter Tight (licencia OFL)` })));
 }
 
 // ─────────── Instalar la app (cada sistema a su manera) ───────────
@@ -1785,7 +1811,118 @@ function elegirModo(datos) {
 
 // ═════════════════════════ SIGMA: identidad y funciones nuevas ═════════════════════════
 
-const METALES = [["oro", "Oro", "#C9AA72", "#B8975C", "#AA8C57", "#9D752A", "#D4AF76"], ["champan", "Champán", "#D3C6AE", "#C5B395", "#B7A587", "#897149", "#D4C3A7"], ["bronce", "Bronce", "#BE9F7B", "#AB8A64", "#997C5B", "#845C32", "#C9A67B"], ["cobre", "Cobre", "#CC9E81", "#B88466", "#A8775C", "#9A5637", "#D99F84"], ["rosa", "Oro rosa", "#D4B8AA", "#C7A494", "#B79585", "#956454", "#D7B1A1"], ["laton", "Latón", "#C4B785", "#B1A36E", "#A09263", "#77642B", "#CCBD84"], ["platino", "Platino", "#D3CEC6", "#C7C2B8", "#BAB4AA", "#6D6961", "#D2CDC4"], ["perla", "Perla", "#D9D0C4", "#CFC4B6", "#C3B7A7", "#807260", "#DAD0C1"], ["arena", "Arena", "#CFC0A6", "#C3B195", "#B5A387", "#7C6845", "#D1BE9F"], ["miel", "Miel", "#D6B47C", "#CCA365", "#BC945B", "#926425", "#DFB474"], ["caramelo", "Caramelo", "#C49E80", "#B38C6C", "#A27F62", "#895C38", "#CDA684"], ["moca", "Moca", "#AE9683", "#9C8674", "#8D796A", "#6D5647", "#C2AA97"]]; // [id, nombre, degradado 1, 2, 3, tono en claro, tono en oscuro]
+// ─────────── Temas: colecciones de tonos (los colores están en temas/temas.js) ───────────
+// Cada tono tiene su versión para marfil (claro) y para noir (oscuro). Acabados: «billete» (líneas finas de guilloché)
+// o «foto» (una imagen muy tenue: solo algunos tonos de Océano y Espacio).
+const TONO_RESERVA = { id: "oro", nombre: "Oro", claro: { g: ["#C9AA72", "#B8975C", "#AA8C57"], texto: "#141414", acento: "#9D752A", suave: "#F1E6CF" }, oscuro: { g: ["#C9AA72", "#B8975C", "#AA8C57"], texto: "#141414", acento: "#D4AF76", suave: "#262016" } };
+const COLECCIONES = (self.TEMAS && Array.isArray(self.TEMAS.colecciones) && self.TEMAS.colecciones.length) ? self.TEMAS.colecciones : [{ id: "metales", nombre: "Metales", tonos: [TONO_RESERVA] }];
+const DESCRIPCION_COLECCION = { metales: "Satinados, como una tarjeta de metal", oceano: "Del abismo a la espuma", espacio: "Nebulosas, planetas y estrellas", cielos: "Del amanecer a la noche estrellada" };
+function buscarTono(id) {
+  for (const c of COLECCIONES) { const t = c.tonos.find((x) => x.id === id); if (t) return [c, t]; }
+  return [COLECCIONES[0], COLECCIONES[0].tonos[0]];
+}
+const varianteTono = (t, oscuro = temaOscuro()) => t[oscuro ? "oscuro" : "claro"];
+const degradadoTono = (v) => v.fondo || `linear-gradient(135deg, ${v.g[0]} 0%, ${v.g[1]} 55%, ${v.g[2]} 100%)`;
+const urlFoto = (t, oscuro = temaOscuro()) => (t.foto && t.foto[oscuro ? "oscuro" : "claro"] ? new URL(t.foto[oscuro ? "oscuro" : "claro"], location.href).href : null);
+function fondoTono(t, acabado, oscuro = temaOscuro()) {
+  const v = varianteTono(t, oscuro), f = acabado === "foto" ? urlFoto(t, oscuro) : null;
+  return f ? `url("${f}") right center / cover no-repeat, ${degradadoTono(v)}` : degradadoTono(v);
+}
+
+// Fondo «billete»: ondas finas y una roseta, como el guilloché de los billetes. Se dibuja una vez y se copia.
+let guillocheBase = null;
+function capaBillete() {
+  if (!guillocheBase) {
+    const e = s("svg", { viewBox: "0 0 346 206", preserveAspectRatio: "xMaxYMid slice", class: "billete", "aria-hidden": "true" });
+    const g = s("g", { fill: "none", stroke: "currentColor" });
+    for (let k = 0; k < 18; k++) for (const fase of [0, Math.PI]) {
+      const pts = [];
+      for (let x = -10; x < 360; x += 6) pts.push(`${x},${(8 + k * 12 + 9 * Math.sin(x / 34 + fase + k * 0.35)).toFixed(1)}`);
+      g.append(s("polyline", { points: pts.join(" "), "stroke-width": 0.6 }));
+    }
+    for (let r = 18; r < 120; r += 7) {
+      const pts = [];
+      for (let i = 0; i <= 180; i++) { const a = (i * Math.PI) / 90, rr = r + 4 * Math.sin(9 * a); pts.push(`${(300 + rr * Math.cos(a)).toFixed(1)},${(150 + rr * Math.sin(a)).toFixed(1)}`); }
+      g.append(s("polyline", { points: pts.join(" "), "stroke-width": 0.55 }));
+    }
+    e.append(g); guillocheBase = e;
+  }
+  return guillocheBase.cloneNode(true);
+}
+// Capas comunes de la tarjeta: fondo billete (si toca), Σ de marca de agua y el brillo satinado
+function capasTarjeta() {
+  const agua = s("svg", { viewBox: "0 0 1024 1024", class: "agua", "aria-hidden": "true" });
+  agua.append(s("polyline", { points: "700,300 334,300 540,512 334,724 700,724", fill: "none", "stroke-width": 88, "stroke-linejoin": "miter" }));
+  return [AJ.acabado === "foto" ? null : capaBillete(), agua, h("i", { class: "brillo", "aria-hidden": "true" })];
+}
+
+// Degradados metálicos para los gráficos (se definen una vez; los colores salen del tono elegido)
+function definirDegradados() {
+  if (document.getElementById("sg-defs")) return;
+  const e = s("svg", { id: "sg-defs", width: 0, height: 0, "aria-hidden": "true", focusable: "false" });
+  const d = s("defs");
+  for (const [id, x2, y2] of [["sg-metal-v", 0, 1], ["sg-metal-d", 1, 1]]) {
+    const lg = s("linearGradient", { id, x1: 0, y1: 0, x2, y2 });
+    lg.append(s("stop", { offset: 0, class: "sg1" }), s("stop", { offset: 0.55, class: "sg2" }), s("stop", { offset: 1, class: "sg3" }));
+    d.append(lg);
+  }
+  e.append(d); document.body.prepend(e);
+}
+
+// Muestra de un tono (rectangulito con su degradado o su foto)
+function muestraTono(t, acabado) {
+  const m = h("span", { class: "muestra-t" + (acabado === "foto" ? " foto" : ""), "aria-hidden": "true" });
+  m.style.background = fondoTono(t, acabado);
+  m.style.color = varianteTono(t).texto;
+  if (acabado !== "foto") m.append(capaBillete());
+  m.append(h("b", { text: "Σ" }));
+  return m;
+}
+function elegirTono(t, acabado) {
+  AJ.tono = t.id; AJ.acabado = acabado; guardarAjustes(); aplicarTema(); render();
+}
+// Una carpeta (colección): sus tonos con fondo billete y, si tiene, la versión con fotos tenues
+function hojaColeccion(col) {
+  abrirHoja(col.nombre, (hoja) => {
+    const cuerpo = h("div");
+    hoja.append(cuerpo);
+    const pintar = () => {
+      const rejilla = (acabado, tonos) => h("div", { class: "tonos", role: "radiogroup", "aria-label": `${col.nombre} · ${acabado === "foto" ? "fotos tenues" : "fondo billete"}` },
+        tonos.map((t) => {
+          const elegido = AJ.tono === t.id && (AJ.acabado || "billete") === acabado;
+          return h("button", { type: "button", role: "radio", "aria-checked": String(elegido), class: "tono-op" + (elegido ? " elegida" : ""),
+            onclick: () => { elegirTono(t, acabado); pintar(); } }, muestraTono(t, acabado), h("span", { text: t.nombre }));
+        }));
+      const conFoto = col.tonos.filter((t) => t.foto);
+      cuerpo.replaceChildren(h("p", { class: "sub", style: { margin: "0 0 4px" }, text: DESCRIPCION_COLECCION[col.id] || "" }),
+        h("div", { class: "versal", style: { marginTop: "14px" }, text: "Fondo billete" }), rejilla("billete", col.tonos),
+        ...(conFoto.length ? [h("div", { class: "versal", style: { marginTop: "20px" }, text: "Fotos tenues" }), rejilla("foto", conFoto),
+          h("p", { class: "sub", style: { marginTop: "8px" }, text: "Una imagen muy suave detrás de la cifra. Va incluida en la app: no se descarga nada." })] : []));
+    };
+    pintar();
+  });
+}
+function bloqueApariencia() {
+  const modos = ["auto", "claro", "oscuro"];
+  const [colAct, tonoAct] = buscarTono(AJ.tono);
+  return h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Apariencia" }),
+    segmento(["Automático", "Marfil (claro)", "Noir (oscuro)"], modos.indexOf(AJ.tema), (i) => { AJ.tema = modos[i]; guardarAjustes(); aplicarTema(); render(); }, "Tema"),
+    h("p", { class: "sub", style: { margin: "-4px 0 0" }, text: "«Automático» sigue el modo claro u oscuro del dispositivo. El icono de la app también cambia con el tema." }),
+    h("div", { class: "caja", style: { marginTop: "12px" } },
+      interruptor("Noir puro (negro total)", !!AJ.noirPuro, (v) => { AJ.noirPuro = v; guardarAjustes(); aplicarTema(); render(); }),
+      h("p", { class: "sub", style: { margin: "4px 0 0" }, text: "En modo noir, el fondo pasa a negro total. En pantallas OLED (iPhone) gasta menos batería." })),
+    h("div", { class: "versal", style: { marginTop: "18px" }, text: `Tono · ${colAct.nombre} · ${tonoAct.nombre}${AJ.acabado === "foto" ? " (foto)" : ""}` }),
+    h("div", { class: "carpetas" }, COLECCIONES.map((col) => {
+      const tres = [col.tonos[0], col.tonos[Math.floor(col.tonos.length / 2)], col.tonos[col.tonos.length - 1]];
+      const fotos = col.tonos.filter((t) => t.foto).length;
+      return h("button", { type: "button", class: "carpeta" + (col.id === colAct.id ? " activa" : ""), "aria-label": `${col.nombre}: ${col.tonos.length} tonos${fotos ? ` y ${fotos} con foto` : ""}`, onclick: () => hojaColeccion(col) },
+        h("span", { class: "abanico", "aria-hidden": "true" }, tres.map((t) => { const x = h("i"); x.style.background = degradadoTono(varianteTono(t)); return x; })),
+        h("span", { class: "c-nom", text: col.nombre }), h("span", { class: "c-sub", text: `${col.tonos.length} tonos${fotos ? ` · ${fotos} con foto` : ""}` }));
+    })),
+    h("div", { class: "caja", style: { marginTop: "12px" } },
+      interruptor("Apartado «Gráficos» en Balance", !!AJ.graficos, (v) => { AJ.graficos = v; guardarAjustes(); render(); }),
+      h("p", { class: "sub", style: { margin: "4px 0 0" }, text: "Minigráficas de los últimos 6 meses en cada categoría. Desactivado por defecto para no recargar." })));
+}
 
 // Logo Σ: sus colores salen de estilos.css, así que cambia solo con el tema (claro: Σ negra sobre marfil · oscuro: Σ metálica sobre negro)
 function logoSigma(t = 36) {
@@ -1834,13 +1971,17 @@ function tarjetaMes(p, dis, anio, mes) {
   }
   const [ent, dec] = partirCifra(valor);
   const entero = h("span", { text: ent });
-  const agua = s("svg", { viewBox: "0 0 1024 1024", class: "agua", "aria-hidden": "true" });
-  agua.append(s("polyline", { points: "700,300 334,300 540,512 334,724 700,724", fill: "none", "stroke-width": 88, "stroke-linejoin": "miter" }));
   const pista = h("div", { class: "t-pista", style: frac == null ? { visibility: "hidden" } : null },
     h("i", { style: { width: Math.min(100, Math.max(0, (frac || 0) * 100)) + "%" } }), marca != null ? h("b", { style: { left: Math.min(99, marca * 100) + "%" } }) : null);
-  const t = h("div", { class: "tarjeta", role: "button", tabindex: "0", "aria-label": `${et}: ${L.euros(valor)}. Toca para ver el detalle.`, onclick: alTocar,
-    onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); alTocar(); } } },
-  agua, h("div", { class: "t-et", text: et }), h("div", { class: "t-cifra" }, entero, h("small", { text: dec })), pista,
+  // Al abrir el detalle de lo disponible, la tarjeta «viaja» hasta la hoja (si el navegador lo permite)
+  const ir = () => {
+    if (!(p.momento === 0 && dis) || !document.startViewTransition || sinMovimiento()) { alTocar(); return; }
+    t.style.viewTransitionName = "tarjeta";
+    document.startViewTransition(() => { t.style.viewTransitionName = ""; alTocar(); });
+  };
+  const t = h("div", { class: "tarjeta", role: "button", tabindex: "0", "aria-label": `${et}: ${L.euros(valor)}. Toca para ver el detalle.`, onclick: ir,
+    onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ir(); } } },
+  capasTarjeta(), h("div", { class: "t-et", text: et }), h("div", { class: "t-cifra" }, entero, h("small", { text: dec })), pista,
   h("div", { class: "t-pie" }, h("span", { text: pie }), h("span", { class: "marca-t", text: "SIGMA" })));
   // La cifra «cuenta» hasta su valor la primera vez que abres la app
   if (!est.animado && !sinMovimiento() && Math.abs(valor) >= 100) {
@@ -1865,6 +2006,10 @@ function accionesMes(anio, mes) {
 function hojaDesglose(dis, anio, mes) {
   abrirHoja(`Disponible en ${mesMin(mes)}`, (hoja, cerrar) => {
     const fila = (k, v, cl = "") => dato(k, v, cl);
+    const [ent, dec] = partirCifra(dis.restante);
+    hoja.append(h("div", { class: "tarjeta en-hoja", style: { viewTransitionName: "tarjeta" }, "aria-hidden": "true" }, capasTarjeta(),
+      h("div", { class: "t-et", text: `${dis.restante < 0 ? "Te has pasado" : "Disponible"} · ${mesMin(mes)}` }), h("div", { class: "t-cifra" }, h("span", { text: ent }), h("small", { text: dec })),
+      h("div", { class: "t-pie" }, h("span", { text: `${L.euros(dis.porDia)} al día` }), h("span", { class: "marca-t", text: "SIGMA" }))));
     hoja.append(h("p", { class: "texto-largo", text: "Lo que aún puedes gastar sin pasarte del presupuesto, contando lo que ya sabes que va a llegar." }),
       h("div", { class: "caja" },
         fila("Presupuesto del mes", L.euros(dis.presupuesto)), fila("Ya gastado", "−" + L.euros(dis.gastado)),
@@ -2364,17 +2509,132 @@ function bloqueTu() {
     ajuste("qr", "Compartir Sigma", "Con un código QR para tus amigos", hojaCompartirApp),
     sistema() === "ordenador" ? ajuste("teclado", "Atajos de teclado", "N gasto nuevo · / buscar · ← → cambiar de mes", hojaAtajos) : null));
 }
-function bloqueApariencia() {
-  const modos = ["auto", "claro", "oscuro"];
-  const metal = AJ.metal || "oro";
-  return h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Apariencia" }),
-    segmento(["Automático", "Marfil (claro)", "Noir (oscuro)"], modos.indexOf(AJ.tema), (i) => { AJ.tema = modos[i]; guardarAjustes(); aplicarTema(); render(); }, "Tema"),
-    h("p", { class: "sub", style: { margin: "-4px 0 0" }, text: "«Automático» sigue el modo claro u oscuro del dispositivo. El icono de la app también cambia con el tema." }),
-    h("div", { class: "versal", style: { marginTop: "16px" }, text: "Tono · acabado satinado" }),
-    h("div", { class: "paletas", role: "radiogroup", "aria-label": "Tono metálico" }, METALES.map(([id, nombre, g1, g2, g3]) =>
-      h("button", { type: "button", role: "radio", "aria-checked": String(metal === id), class: "paleta-op" + (metal === id ? " elegida" : ""),
-        onclick: () => { AJ.metal = id; guardarAjustes(); aplicarTema(); render(); } },
-        h("span", { class: "muestra", style: { background: `linear-gradient(135deg, ${g1} 0%, ${g2} 55%, ${g3} 100%)` } }), nombre))));
+
+// ─────────── Iconos por categoría (por palabras del nombre; si no encaja ninguno, la inicial) ───────────
+const ICONOS_CAT = [
+  [/comida|super|mercad|aliment|compra|restaur|cena|comer/, "carrito"], [/caf[eé]|desayun|bar\b/, "cafe"],
+  [/casa|hogar|alquiler|hipoteca|luz|agua|gas\b|internet|piso/, "casa"], [/transp|coche|gasolin|bus|metro|tren|taxi|parking|moto/, "bus"],
+  [/ocio|salid|fiesta|cine|concier|copas|juego/, "copa"], [/estudi|univer|uned|libro|curso|clase|colegio|academia/, "libro"],
+  [/salud|farmac|m[eé]dic|dentist|[oó]ptic|seguro m/, "salud"], [/ropa|calzad|zapat|moda/, "ropa"],
+  [/suscrip|netflix|spotify|stream|plataform/, "play"], [/ingreso|n[oó]mina|sueldo|salario|beca|paga/, "ingreso"],
+  [/regalo|cumple/, "regalo"], [/viaje|vacacion|hotel|vuelo/, "avion"], [/gimnas|deporte|fitness|gym/, "pesa"],
+];
+function iconoCat(cat) {
+  const n = L.normal(cat || "");
+  for (const [re, ic] of ICONOS_CAT) if (re.test(n)) return ic;
+  return null;
+}
+function insigniaCat(cat) {
+  const ic = iconoCat(cat);
+  return h("span", { class: "letra", style: { background: "var(--acento-suave)", color: colorCat(cat) }, "aria-hidden": "true" }, ic ? icono(ic, 1.8) : (cat[0] || "?").toUpperCase());
+}
+// Importe con los céntimos más pequeños: «−34» y «,20 €»
+function importeEl(texto, clase = "") {
+  const i = texto.lastIndexOf(",");
+  return h("span", { class: "imp num " + clase }, i < 0 ? texto : [texto.slice(0, i), h("span", { class: "cts", text: texto.slice(i) })]);
+}
+
+// ─────────── Estados vacíos con dibujo de línea fina ───────────
+const GLIFOS_VACIO = {
+  sigma: s.bind(null, "polyline", { points: "111,54 81,54 98,72 81,90 111,90" }),
+  meta: () => { const g = s("g"); g.append(s("circle", { cx: 95, cy: 72, r: 20 }), s("circle", { cx: 95, cy: 72, r: 8 }), s("path", { d: "M95 72l24-24M112 48h7v7" })); return g; },
+  fijos: () => s("path", { d: "M80 64a17 17 0 0 1 29-8l4 4M113 52v8h-8M110 80a17 17 0 0 1-29 8l-4-4M77 92v-8h8" }),
+};
+function dibujoVacio(glifo = "sigma") {
+  const e = s("svg", { viewBox: "0 0 190 150", class: "dibujo-vacio", "aria-hidden": "true", fill: "none", "stroke-linecap": "round", "stroke-linejoin": "round" });
+  const g = GLIFOS_VACIO[glifo]();
+  g.setAttribute("class", "gl");
+  e.append(s("circle", { cx: 95, cy: 72, r: 56, class: "aro" }), s("circle", { cx: 95, cy: 72, r: 38, class: "base" }), g,
+    s("path", { d: "M150 30l4 -9 4 9 9 4 -9 4 -4 9 -4 -9 -9 -4z", class: "gl fino" }), s("path", { d: "M34 112l3 -6 3 6 6 3 -6 3 -3 6 -3 -6 -6 -3z", class: "chispa" }),
+    s("path", { d: "M40 138h110", class: "suelo" }));
+  return e;
+}
+function estadoVacio(glifo, titulo, texto, boton, accion) {
+  return h("div", { class: "vacio-dibujo" }, dibujoVacio(glifo), h("div", { class: "v-tit", text: titulo }), texto ? h("p", { text: texto }) : null,
+    boton ? h("button", { class: "boton primario", text: boton, onclick: accion }) : null);
+}
+
+// ─────────── Apartado opcional «Gráficos»: minigráfica de 6 meses por categoría ───────────
+function bloqueGraficos() {
+  const b = h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Gráficos", h("button", { class: "der enlace", text: "Ocultar", onclick: () => { AJ.graficos = false; guardarAjustes(); render(); } })));
+  const t = L.hoy();
+  const meses = [];
+  let [a, m] = L.sumarMeses(t.getFullYear(), t.getMonth() + 1, -5);
+  for (let i = 0; i < 6; i++) { meses.push([a, m]); [a, m] = L.sumarMeses(a, m, 1); }
+  const series = {};
+  meses.forEach(([a2, m2], i) => { for (const x of L.movimientosMes(D, a2, m2)) if (x.tipo === "gasto") (series[x.categoria] ||= Array(6).fill(0))[i] += x.importe; });
+  const filas = Object.entries(series).sort((x, y) => y[1][5] - x[1][5] || y[1].reduce((p, q) => p + q, 0) - x[1].reduce((p, q) => p + q, 0));
+  if (!filas.length) { b.append(h("div", { class: "caja vacio", text: "Cuando tengas gastos de varios meses, aquí verás cómo evoluciona cada categoría." })); return b; }
+  const caja = h("div", { class: "caja graficos-cat" });
+  for (const [cat, v] of filas.slice(0, 12)) {
+    const previos = v.slice(0, 5).filter((x) => x > 0);
+    const media = previos.length ? previos.reduce((p, q) => p + q, 0) / previos.length : 0;
+    const cambio = media ? Math.round(((v[5] - media) * 100) / media) : null;
+    const W = 64, H = 26, mx = Math.max(...v), mn = Math.min(...v);
+    const pts = v.map((y, i) => [2 + (i * (W - 4)) / 5, H - 3 - ((y - mn) / ((mx - mn) || 1)) * (H - 6)]);
+    const sp = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "spark", "aria-hidden": "true" });
+    sp.append(s("polyline", { points: pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ") }), s("circle", { cx: pts[5][0].toFixed(1), cy: pts[5][1].toFixed(1), r: 2.6 }));
+    const txt = cambio == null ? "nuevo" : cambio === 0 ? "= tu media" : `${cambio > 0 ? "+" : "−"}${Math.abs(cambio)} % vs. tu media`;
+    caja.append(h("button", { class: "fila-spark", onclick: () => hojaCategoria(cat), "aria-label": `${cat}: ${L.euros(v[5])} este mes, ${txt}` },
+      insigniaCat(cat), h("span", { class: "medio" }, h("div", { class: "t1", text: cat }), h("div", { class: "t2 " + (cambio > 0 ? "terracota" : cambio < 0 ? "verde" : ""), text: txt })),
+      sp, importeEl(L.euros(v[5]))));
+  }
+  b.append(caja, h("p", { class: "sub", style: { marginTop: "8px" }, text: `De ${mesMin(meses[0][1])} a ${mesMin(meses[5][1])}. El punto es este mes; en rojo si gastas más que tu media, en verde si menos.` }));
+  return b;
+}
+
+// ─────────── Deslizar con el dedo para cambiar de mes ───────────
+(() => {
+  let x0 = 0, y0 = 0, t0d = 0, activo = false;
+  const cont = document.getElementById("contenido");
+  cont.addEventListener("touchstart", (e) => {
+    activo = est.pagina === "mes" && !est.sub && e.touches.length === 1 && !e.target.closest("input, textarea, select, .rapidos, .filtros-activos, .tarjeta-instalar");
+    if (!activo) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0d = Date.now();
+  }, { passive: true });
+  cont.addEventListener("touchend", (e) => {
+    if (!activo) return;
+    activo = false;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.5 || Date.now() - t0d > 700) return;
+    const d = dx < 0 ? 1 : -1;
+    cambiarMes(d);
+    if (!sinMovimiento()) { cont.classList.remove("entra-izq", "entra-der"); void cont.offsetWidth; cont.classList.add(d > 0 ? "entra-der" : "entra-izq"); }
+  }, { passive: true });
+  cont.addEventListener("animationend", () => cont.classList.remove("entra-izq", "entra-der"));
+})();
+
+// ─────────── Novedades: se enseñan una vez después de cada actualización ───────────
+const VERSION_APP = "3.1";
+const NOVEDADES = [
+  ["sigma", "Temas en carpetas", "Metales, Océano, Espacio y Cielos: 48 tonos con fondo de billete, y versiones con fotos tenues en Océano y Espacio. Más → Apariencia."],
+  ["cuentas", "Tarjeta a color también en marfil", "Con brillo satinado. Los tonos claros se ajustan para que se lean bien."],
+  ["luna", "Noir puro", "Fondo negro total para pantallas OLED. Se activa en Apariencia."],
+  ["candado", "Desbloqueo con la tarjeta", "Al acertar el PIN, la tarjeta se da la vuelta y entras."],
+  ["mes", "Movimientos más claros", "Iconos por categoría, total de cada día y céntimos más pequeños."],
+  ["der", "Desliza para cambiar de mes", "En la pantalla Mes, desliza a la izquierda o a la derecha."],
+  ["anio", "Apartado Gráficos (opcional)", "Minigráficas de 6 meses por categoría. Actívalo en Apariencia o en Balance."],
+  ["metas", "Acabado metálico y sello Σ", "Índice y barras con el degradado de tu tono; y un sello «Conseguido» al completar una meta."],
+  ["movil", "Arranque y transiciones", "Pantalla de arranque en el iPhone, la tarjeta viaja al detalle y dibujos cuando algo está vacío."],
+];
+function mostrarNovedades(alTerminar) {
+  const capa = h("div", { class: "bienvenida novedades", role: "dialog", "aria-modal": "true", "aria-label": `Novedades de Sigma ${VERSION_APP}` });
+  const fin = () => {
+    AJ.versionVista = VERSION_APP; guardarAjustes();
+    if (sinMovimiento()) { capa.remove(); alTerminar(); return; }
+    capa.classList.add("saliendo"); setTimeout(() => { capa.remove(); alTerminar(); }, 260);
+  };
+  const tarjeta = h("div", { class: "tarjeta mini-nov", "aria-hidden": "true" }, capasTarjeta(),
+    h("div", { class: "t-et", text: "Novedades" }), h("div", { class: "t-cifra" }, VERSION_APP.split(".")[0], h("small", { text: "." + VERSION_APP.split(".")[1] })),
+    h("div", { class: "t-pie" }, h("span", { text: "Actualización instalada" }), h("span", { class: "marca-t", text: "SIGMA" })));
+  const entendido = h("button", { class: "boton primario", text: "Entendido", onclick: fin });
+  capa.append(h("div", { class: "paso" },
+    tarjeta, h("h1", { text: `Lo nuevo en Sigma ${VERSION_APP}` }),
+    h("p", { class: "sub", style: { margin: "8px 0 0" }, text: "Tus datos siguen igual y en tu dispositivo. Esto es lo que ha cambiado:" }),
+    h("ul", { class: "lista-nov" }, NOVEDADES.map(([ic, t, d]) => h("li", {}, h("span", { class: "ico" }, icono(ic)), h("span", {}, h("b", { text: t }), h("span", { class: "t2", text: d }))))),
+    h("div", { class: "pie-b" }, entendido)));
+  document.body.append(capa);
+  setTimeout(() => entendido.focus({ preventScroll: true }), 300);
 }
 
 // ═════════════════════════ Tema ═════════════════════════
@@ -2384,9 +2644,20 @@ function aplicarTema() {
   const oscuro = AJ.tema === "oscuro" || (AJ.tema === "auto" && consultaOscuro.matches);
   const raiz = document.documentElement;
   raiz.dataset.tema = oscuro ? "oscuro" : "claro";
-  delete raiz.dataset.paleta;
-  if (!METALES.some((x) => x[0] === AJ.metal)) AJ.metal = "oro";
-  if (AJ.metal !== "oro") raiz.dataset.metal = AJ.metal; else delete raiz.dataset.metal;
+  delete raiz.dataset.paleta; delete raiz.dataset.metal;
+  if (oscuro && AJ.noirPuro) raiz.dataset.noir = "puro"; else delete raiz.dataset.noir;
+  // El tono elegido pone sus colores en variables CSS (con el CSSOM, que la política de seguridad permite)
+  const [, t] = buscarTono(AJ.tono);
+  AJ.tono = t.id;
+  if (AJ.acabado !== "foto" || !t.foto) AJ.acabado = "billete";
+  const v = varianteTono(t, oscuro), st = raiz.style;
+  st.setProperty("--acento", v.acento); st.setProperty("--acento-suave", v.suave);
+  st.setProperty("--metal", t.oscuro.acento);
+  st.setProperty("--metal-1", v.g[0]); st.setProperty("--metal-2", v.g[1]); st.setProperty("--metal-3", v.g[2]);
+  st.setProperty("--sobre-metal", v.texto);
+  st.setProperty("--tarjeta-fondo", fondoTono(t, AJ.acabado, oscuro));
+  st.setProperty("--tarjeta-borde", v.borde ? "rgba(20, 20, 20, .10)" : "transparent");
+  raiz.dataset.acabado = AJ.acabado;
   aplicarPrivado();
   // la barra del navegador toma el color de fondo del tema
   document.querySelector('meta[name="theme-color"]').setAttribute("content", getComputedStyle(raiz).getPropertyValue("--fondo").trim() || (oscuro ? "#0D0D0D" : "#F7F4EE"));
@@ -2496,6 +2767,14 @@ function anotarFallo() {
 }
 const textoEspera = (ms) => { const sg = Math.ceil(ms / 1000); return sg < 60 ? `${sg} s` : `${Math.ceil(sg / 60)} min`; };
 
+// La tarjeta del bloqueo: se ve del revés y, al acertar la clave, se da la vuelta
+function llaveTarjeta() {
+  const dorso = h("div", { class: "cara dorso-l" }, capaBillete(), h("span", { class: "l-et", text: "Tarjeta privada" }), logoSigma(52),
+    h("span", { class: "l-num", text: "•••• ••••" }), h("span", { class: "l-marca", text: "SIGMA" }));
+  const frente = h("div", { class: "cara tarjeta frente-l" }, capasTarjeta(), h("div", { class: "t-et", text: "Desbloqueada" }),
+    h("div", { class: "t-pie" }, h("span", { text: "Tus datos, solo aquí" }), h("span", { class: "marca-t", text: "SIGMA" })));
+  return h("div", { class: "llave", "aria-hidden": "true" }, h("div", { class: "giro" }, dorso, frente));
+}
 function mostrarBloqueo() {
   return new Promise((resolver) => {
     const b = $("#bloqueo");
@@ -2524,6 +2803,10 @@ function mostrarBloqueo() {
         localStorage.removeItem(CLAVE_DATOS); // por si quedara una copia sin cifrar de antes
         if (r.it < ITER) { salCripto = salNueva(); iterCripto = ITER; claveCripto = await derivarClave(valor, salCripto); await guardar(); } // venías de Oasis: se refuerza
         clearTimeout(reloj); document.removeEventListener("keydown", teclas);
+        if (!sinMovimiento()) {
+          msg.textContent = "Clave correcta"; llave.classList.add("girada");
+          await new Promise((r) => setTimeout(r, 700)); b.classList.add("saliendo"); await new Promise((r) => setTimeout(r, 240)); b.classList.remove("saliendo");
+        }
         b.hidden = true; b.replaceChildren(); resolver();
       } catch {
         const x = anotarFallo();
@@ -2546,15 +2829,16 @@ function mostrarBloqueo() {
     };
     document.addEventListener("keydown", teclas);
     const sal = saludo();
+    const llave = llaveTarjeta();
     if (esContrasena) {
       campoTexto = entradaPin("Contraseña", "contrasena");
       campoTexto.addEventListener("keydown", (e) => { if (e.key === "Enter") probar(campoTexto.value); });
-      b.replaceChildren(logoSigma(68), h("h2", { text: sal || "Sigma" }), msg,
+      b.replaceChildren(llave, h("h2", { text: sal || "Sigma" }), msg,
         h("div", { class: "entrar-clave" }, campoTexto, h("button", { class: "boton primario", text: "Entrar", onclick: () => probar(campoTexto.value) })));
       setTimeout(() => campoTexto.focus(), 200);
     } else {
       pintarPuntos();
-      b.replaceChildren(logoSigma(68), h("h2", { text: sal || "Sigma" }), msg, puntos, teclado);
+      b.replaceChildren(llave, h("h2", { text: sal || "Sigma" }), msg, puntos, teclado);
     }
     b.hidden = false;
     esperar();
@@ -2585,9 +2869,14 @@ document.addEventListener("visibilitychange", async () => {
 // ═════════════════════════ Arranque ═════════════════════════
 
 async function iniciar() {
+  const usuarioPrevio = !!localStorage.getItem(CLAVE_AJUSTES); // para enseñar las novedades solo a quien ya usaba la app
   try { AJ = Object.assign(AJ, JSON.parse(localStorage.getItem(CLAVE_AJUSTES) || "{}")); } catch { /* ajustes por defecto */ }
   // Venías de Oasis: las paletas antiguas pasan a un tono metálico parecido
   if (AJ.paleta) { AJ.metal = AJ.metal && AJ.metal !== "oro" ? AJ.metal : ({ arcilla: "cobre", trigo: "laton", mono: "platino", lavanda: "rosa", bruma: "platino" })[AJ.paleta] || "oro"; delete AJ.paleta; AJ.bienvenida = true; guardarAjustes(); }
+  // De Sigma 3.0: el «metal» pasa a ser un tono de la colección Metales (mismos nombres)
+  if ("metal" in AJ) { AJ.tono = AJ.tono && AJ.tono !== "oro" ? AJ.tono : AJ.metal || "oro"; delete AJ.metal; guardarAjustes(); }
+  const verNovedades = usuarioPrevio && AJ.versionVista !== VERSION_APP;
+  definirDegradados();
   aplicarTema();
   if (AJ.pin && localStorage.getItem(CLAVE_CIFRADO)) await mostrarBloqueo();
   else {
@@ -2597,15 +2886,21 @@ async function iniciar() {
   }
   const nuevos = L.generarFijos(D);
   if (nuevos > 0) { await guardar(); aviso(nuevos === 1 ? "Se ha anotado 1 gasto fijo" : `Se han anotado ${nuevos} gastos fijos`); }
-  if (necesitaBienvenida()) await mostrarBienvenida();
+  const nuevo = necesitaBienvenida();
+  if (nuevo) await mostrarBienvenida();
   else if (!AJ.bienvenida) { AJ.bienvenida = true; guardarAjustes(); }
   render();
-  // Al empezar un mes nuevo: cierre guiado del anterior (una sola vez; luego queda como aviso en Mes)
-  const t = L.hoy();
-  const [pa, pm] = L.sumarMeses(t.getFullYear(), t.getMonth() + 1, -1);
-  if (new URLSearchParams(location.search).toString()) setTimeout(abrirDesdeEnlace, 300);
-  else if (D.resumenVisto !== L.claveMes(pa, pm) && !D.cierres.includes(L.claveMes(pa, pm)) && L.resumenMes(D, pa, pm)) setTimeout(() => hojaCierre(pa, pm), 900);
   registrarServiceWorker();
+  // Al empezar un mes nuevo: cierre guiado del anterior (una sola vez; luego queda como aviso en Mes)
+  const despues = () => {
+    const t = L.hoy();
+    const [pa, pm] = L.sumarMeses(t.getFullYear(), t.getMonth() + 1, -1);
+    if (new URLSearchParams(location.search).toString()) setTimeout(abrirDesdeEnlace, 300);
+    else if (D && D.resumenVisto !== L.claveMes(pa, pm) && !D.cierres.includes(L.claveMes(pa, pm)) && L.resumenMes(D, pa, pm)) setTimeout(() => hojaCierre(pa, pm), 900);
+  };
+  // Tras una actualización: tarjeta con las novedades y el botón «Entendido» (a quien instala por primera vez no se le enseña)
+  if (verNovedades && !nuevo) setTimeout(() => mostrarNovedades(despues), 350);
+  else { if (AJ.versionVista !== VERSION_APP) { AJ.versionVista = VERSION_APP; guardarAjustes(); } despues(); }
 }
 
 function registrarServiceWorker() {

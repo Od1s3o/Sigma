@@ -1,7 +1,7 @@
 // Sigma (control de gastos) — "service worker": guarda la app en el dispositivo para que
 // funcione SIN CONEXIÓN. No toca tus datos (esos están en el almacenamiento local).
 // Al publicar una versión nueva, cambia VERSION para que se actualice.
-const VERSION = "sigma-v3.0.1";
+const VERSION = "sigma-v3.1.0";
 // Todas las apps publicadas en la misma dirección (tu-usuario.github.io) comparten las cachés: el nombre lleva la carpeta para no pisarse.
 const CARPETA = new URL(self.registration.scope).pathname;
 const CACHE = `${VERSION}@${CARPETA}`;
@@ -10,6 +10,14 @@ const ARCHIVOS = [
   "iconos/apple-touch-icon.png", "iconos/apple-touch-icon-claro.png", "iconos/icono.svg", "iconos/icono-claro.svg",
   "iconos/icono-64.png", "iconos/icono-64-claro.png", "iconos/icono-192.png", "iconos/icono-192-claro.png",
   "iconos/icono-512.png", "iconos/icono-512-claro.png", "iconos/icono-mascara-512.png", "iconos/icono-mascara-512-claro.png",
+  // Temas: los colores y las fotos tenues (unos 200 KB en total), para que funcionen sin conexión
+  "temas/temas.js",
+  "temas/fotos/abisal-oscuro.webp", "temas/fotos/alga-oscuro.webp", "temas/fotos/atlantico-oscuro.webp", "temas/fotos/bruma-claro.webp",
+  "temas/fotos/bruma-oscuro.webp", "temas/fotos/cometa-claro.webp", "temas/fotos/cometa-oscuro.webp", "temas/fotos/coral-oscuro.webp",
+  "temas/fotos/espuma-claro.webp", "temas/fotos/espuma-oscuro.webp", "temas/fotos/laguna-oscuro.webp", "temas/fotos/marino-oscuro.webp",
+  "temas/fotos/medusa-oscuro.webp", "temas/fotos/nacar-claro.webp", "temas/fotos/nacar-oscuro.webp", "temas/fotos/nebulosa-oscuro.webp",
+  "temas/fotos/pulsar-oscuro.webp", "temas/fotos/supernova-claro.webp", "temas/fotos/supernova-oscuro.webp", "temas/fotos/tahiti-oscuro.webp",
+  "temas/fotos/turquesa-oscuro.webp",
 ];
 
 self.addEventListener("install", (e) => {
