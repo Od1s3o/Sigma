@@ -1,10 +1,12 @@
-// Oasis (control de gastos) — "service worker": guarda la app en el dispositivo para que
+// Sigma (control de gastos) — "service worker": guarda la app en el dispositivo para que
 // funcione SIN CONEXIÓN. No toca tus datos (esos están en el almacenamiento local).
 // Al publicar una versión nueva, cambia VERSION para que se actualice.
-const VERSION = "oasis-v2.3.0";
+const VERSION = "sigma-v3.0.0";
 const ARCHIVOS = [
-  "./", "index.html", "estilos.css", "logica.js", "app.js", "manifest.webmanifest", "fuentes/manrope.woff",
-  "iconos/apple-touch-icon.png", "iconos/icono-64.png", "iconos/icono-192.png", "iconos/icono-512.png", "iconos/icono-mascara-512.png",
+  "./", "index.html", "estilos.css", "logica.js", "app.js", "manifest.webmanifest", "fuentes/intertight.woff",
+  "iconos/apple-touch-icon.png", "iconos/apple-touch-icon-claro.png", "iconos/icono.svg", "iconos/icono-claro.svg",
+  "iconos/icono-64.png", "iconos/icono-64-claro.png", "iconos/icono-192.png", "iconos/icono-192-claro.png",
+  "iconos/icono-512.png", "iconos/icono-512-claro.png", "iconos/icono-mascara-512.png", "iconos/icono-mascara-512-claro.png",
 ];
 
 self.addEventListener("install", (e) => {

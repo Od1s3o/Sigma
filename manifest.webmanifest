@@ -1,14 +1,14 @@
 {
-  "name": "Oasis",
-  "short_name": "Oasis",
-  "description": "Oasis: control de gastos mensual, privado y sin conexión",
+  "name": "Sigma",
+  "short_name": "Sigma",
+  "description": "Sigma: control de gastos mensual, privado y sin conexión",
   "lang": "es",
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#F6F4EF",
-  "theme_color": "#F6F4EF",
+  "background_color": "#0D0D0D",
+  "theme_color": "#0D0D0D",
   "icons": [
     {
       "src": "iconos/icono-192.png",
@@ -43,6 +43,17 @@
       "name": "Gasto compartido",
       "short_name": "Compartido",
       "url": "./?nuevo=compartido",
+      "icons": [
+        {
+          "src": "iconos/icono-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Estado de cuentas",
+      "short_name": "Informe",
+      "url": "./?informe=1",
       "icons": [
         {
           "src": "iconos/icono-192.png",

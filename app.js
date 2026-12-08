@@ -1,4 +1,4 @@
-// Oasis (control de gastos) — la APLICACIÓN: pantallas, formularios y guardado.
+// Sigma (control de gastos) — la APLICACIÓN: pantallas, formularios y guardado.
 // Funciona igual en iPhone, Android y Windows (se instala desde el navegador).
 // Los cálculos están en logica.js (objeto L), que tiene sus propias pruebas.
 "use strict";
@@ -55,6 +55,12 @@ const RUTAS = {
   amigos: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
   campana: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0",
   compartir: "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13",
+  ojo: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  ojoNo: "M9.9 5.2A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.5M6.6 6.6C3.7 8.5 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20",
+  sigma: "M17 5H7l6 7-6 7h10", doc: "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5",
+  persona: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
+  cuentas: "M2 7h20v12H2zM2 11h20M6 15h4", qr: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v.01M14 20h.01M17 17h4v4h-4",
+  teclado: "M2 6h20v12H2zM6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10",
   micro: "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
 };
 function icono(nombre, grosor = 1.9) {
@@ -69,23 +75,14 @@ const PALETA = {
   oscuro: ["#93BDA3", "#D6A584", "#A9A5D6", "#8FB4CB", "#D4B970", "#C59BB8", "#AABD7E", "#D29A8A", "#A3B1BF", "#BCAF98"],
 };
 const temaOscuro = () => document.documentElement.dataset.tema === "oscuro";
-// En blanco y negro, las categorías se distinguen por tonos de gris (y siempre llevan su nombre al lado)
-PALETA.monoClaro = ["#000000", "#6B6B6B", "#A6A6A6", "#3D3D3D", "#888888", "#C4C4C4", "#202020", "#575757", "#959595", "#B5B5B5"];
-PALETA.monoOscuro = ["#FFFFFF", "#9A9A9A", "#5E5E5E", "#D4D4D4", "#7C7C7C", "#474747", "#EDEDED", "#B0B0B0", "#6E6E6E", "#C8C8C8"];
-const colorIndice = (i) => PALETA[AJ.paleta === "mono" ? (temaOscuro() ? "monoOscuro" : "monoClaro") : temaOscuro() ? "oscuro" : "claro"][i % L.NUM_COLORES];
-// Paletas de color: [id, nombre, fondo, color principal] (para la muestra del selector)
-const PALETAS = [
-  ["salvia", "Salvia", "#F6F4EF", "#3F6B55"], ["oasis", "Oasis", "#F1F6F5", "#24786E"], ["bruma", "Bruma", "#F3F5F7", "#2F5673"],
-  ["lavanda", "Lavanda", "#F6F4F8", "#5B4A86"], ["arcilla", "Arcilla", "#F7F2EC", "#A4522F"], ["trigo", "Trigo", "#F7F5EC", "#7A6420"],
-  ["mono", "Blanco y negro", "#FFFFFF", "#000000"],
-];
+const colorIndice = (i) => PALETA[temaOscuro() ? "oscuro" : "claro"][i % L.NUM_COLORES];
 const colorCat = (c) => (D && c in D.colores ? colorIndice(D.colores[c]) : "#8C806B");
 const COLOR_NIVEL = { ok: null, cerca: "var(--ocre)", pasado: "var(--terracota)" };
 
 // ═════════════════════════ Estado ═════════════════════════
 
 let D = null; // datos: movimientos, fijos, préstamos, metas…
-let AJ = { tema: "auto", paleta: "salvia", pin: false, instalarVisto: false }; // ajustes de este dispositivo
+let AJ = { tema: "auto", metal: "oro", pin: false, instalarVisto: false, nombre: "", saludo: true, privado: false }; // ajustes de este dispositivo
 const t0 = L.hoy();
 const est = {
   pagina: "mes", sub: null, anio: t0.getFullYear(), mes: t0.getMonth() + 1, anioVista: t0.getFullYear(), buscar: "",
@@ -254,7 +251,7 @@ const PAGINAS = [
 ];
 function pintarNav() {
   $("#nav").replaceChildren(
-    h("div", { class: "marca" }, h("img", { src: "iconos/icono-64.png", width: "30", height: "30", alt: "" }), "Oasis"),
+    h("div", { class: "marca" }, logoSigma(30), "Sigma"),
     ...PAGINAS.map((p) => h("button", { class: est.pagina === p.id ? "activa" : "", "aria-label": p.nombre, "aria-current": est.pagina === p.id ? "page" : null, onclick: () => irA(p.id) },
       icono(p.icono), h("span", { class: "nombre", text: p.nombre }))));
 }
@@ -270,7 +267,8 @@ function render() {
   const scroll = window.scrollY;
   c.replaceChildren();
   const paginas = { mes: paginaMes, fijos: paginaFijos, metas: paginaMetas, anio: paginaAnio, mas: paginaMas };
-  const subs = { prestamos: subPrestamos, categorias: subCategorias, reglas: subReglas, logros: subLogros, compartidos: subCompartidos };
+  const subs = { prestamos: subPrestamos, categorias: subCategorias, reglas: subReglas, logros: subLogros, compartidos: subCompartidos, cuentas: subCuentas, etiquetas: subEtiquetas };
+  if (est.pagina === "metas" && !est.sub) L.actualizarColchon(D);
   (est.sub ? subs[est.sub] : paginas[est.pagina])(c);
   window.scrollTo(0, scroll);
 }
@@ -288,42 +286,22 @@ function paginaMes(c) {
   const dis = L.disponible(D, anio, mes);
 
   const actual = esMesActual(anio, mes);
-  c.append(cabeza(L.MESES[mes - 1], String(anio),
-    h("div", { class: "nav-mes" },
-      actual ? null : h("button", { class: "pastilla neutra", text: "Hoy", onclick: () => { const t = L.hoy(); est.anio = t.getFullYear(); est.mes = t.getMonth() + 1; render(); } }),
-      h("button", { class: "flecha", "aria-label": "Mes anterior", onclick: () => cambiarMes(-1) }, icono("izq")),
-      h("button", { class: "flecha", "aria-label": "Mes siguiente", onclick: () => cambiarMes(1) }, icono("der"))),
-    botonMas("Añadir movimiento", () => hojaMovimiento())));
-
-  if (!esInstalada() && !AJ.instalarVisto) c.append(tarjetaInstalar(true));
+  const sal = saludo();
+  c.append(h("div", { class: "cab-mes" },
+    h("div", { style: { minWidth: "0" } }, sal ? h("div", { class: "saludo", text: sal }) : null,
+      h("div", { class: "titulo-mes" },
+        h("button", { class: "flecha", "aria-label": "Mes anterior", onclick: () => cambiarMes(-1) }, icono("izq")),
+        h("h1", { style: { font: "inherit", margin: "0" } }, L.MESES[mes - 1], h("small", { text: String(anio) })),
+        h("button", { class: "flecha", "aria-label": "Mes siguiente", onclick: () => cambiarMes(1) }, icono("der")),
+        actual ? null : h("button", { class: "pastilla neutra", style: { marginLeft: "6px" }, text: "Hoy", onclick: () => { const t = L.hoy(); est.anio = t.getFullYear(); est.mes = t.getMonth() + 1; render(); } }))),
+    h("span", { class: "hueco", style: { flex: "1" } }), botonPrivado(),
+    h("button", { class: "icono-btn", "aria-label": "Añadir movimiento", onclick: () => hojaMovimiento() }, icono("plus", 2.2))));
 
   const izq = h("div"), der = h("div");
   c.append(h("div", { class: "columnas" }, izq, der));
 
-  // ── Cifra principal ──
-  const heroe = h("div", { class: "bloque" });
-  if (p.momento === 0 && dis) {
-    const pasado = dis.restante < 0;
-    heroe.append(h("div", { class: "etiqueta", text: pasado ? "Te has pasado del presupuesto" : "Te quedan para gastar" }),
-      h("div", { class: "cifra" + (pasado ? " terracota" : ""), text: L.euros(Math.abs(dis.restante)) }),
-      h("div", { class: "sub", text: [`de ${L.eurosRedondo(dis.presupuesto)} de presupuesto`, dis.pendientes ? `${L.euros(dis.pendientes)} en fijos y cuotas que aún llegarán` : null, `${dis.dias} ${dis.dias === 1 ? "día" : "días"} por delante`].filter(Boolean).join(" · ") }),
-      h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "12px" } },
-        pasado ? h("span", { class: "pastilla terracota", text: "Frena lo prescindible hasta fin de mes" }) : h("span", { class: "pastilla num", text: `≈ ${L.euros(dis.porDia)} al día para cumplirlo` }),
-        dis.prescindibles != null ? h("span", { class: "pastilla neutra num", text: `Prescindible: quedan ${L.eurosRedondo(dis.prescindibles)}` }) : null,
-        h("button", { class: "enlace", text: "Cambiar presupuesto", onclick: hojaPresupuesto })));
-  } else if (p.momento === 0) {
-    const bal = p.ingresoReal - p.gastoReal;
-    heroe.append(h("div", { class: "etiqueta", text: "Balance del mes" }), h("div", { class: "cifra" + (bal < 0 ? " terracota" : ""), text: L.conSigno(bal) }),
-      h("div", { class: "sub", text: "Pon un presupuesto mensual y te diré cuánto puedes gastar cada día." }),
-      h("button", { class: "pastilla", style: { marginTop: "10px" }, onclick: hojaPresupuesto }, icono("plus"), "Poner presupuesto"));
-  } else if (p.momento === -1) {
-    heroe.append(h("div", { class: "etiqueta", text: "Gastaste en total" }), h("div", { class: "cifra", text: L.euros(p.gastoReal) }),
-      h("div", { class: "sub", text: [D.presupuesto ? (p.gastoReal <= D.presupuesto ? `Dentro del presupuesto (${L.eurosRedondo(D.presupuesto)})` : `${L.euros(p.gastoReal - D.presupuesto)} por encima del presupuesto`) : null,
-        p.mediaGasto ? `${p.gastoReal >= p.mediaGasto ? "+" : ""}${Math.round((p.gastoReal - p.mediaGasto) * 100 / p.mediaGasto)} % respecto a lo habitual` : null].filter(Boolean).join(" · ") }));
-  } else {
-    heroe.append(h("div", { class: "etiqueta", text: "Previsión de gasto" }), h("div", { class: "cifra", text: L.euros(p.gastoPrevisto) }),
-      h("div", { class: "sub", text: "Según tus fijos, préstamos y lo que sueles gastar" }));
-  }
+  // ── La tarjeta y los botones de acción ──
+  const heroe = h("div", { class: "bloque" }, tarjetaMes(p, dis, anio, mes), accionesMes(anio, mes));
   // Avisos de topes (solo el mes en curso)
   if (p.momento === 0) {
     const avisos = [];
@@ -334,8 +312,10 @@ function paginaMes(c) {
     }
     if (avisos.length) heroe.append(h("div", { class: "avisos" }, avisos.slice(0, 4).map(([cl, t1, t2]) =>
       h("button", { class: "aviso-tope " + cl, onclick: () => irA("metas") }, icono("aviso"), h("span", {}, t1, h("span", { class: "t2", text: t2 }))))));
+    heroe.append(...notasMes());
   }
   izq.append(heroe);
+  if (!esInstalada() && !AJ.instalarVisto) izq.append(tarjetaInstalar(true));
 
   // ── Día a día ──
   izq.append(h("div", { class: "bloque" }, h("div", { class: "sub", style: { display: "flex", justifyContent: "space-between", fontWeight: "700" } },
@@ -353,7 +333,7 @@ function paginaMes(c) {
   const rap = h("div", { class: "rapidos" });
   if (!D.fijos.length) rap.append(h("button", { class: "chip", onclick: () => irA("fijos") }, icono("plus"), "Crear gastos fijos (alquiler, Netflix…)"));
   const clave = L.claveMes(anio, mes);
-  for (const f of [...D.fijos].sort((a, b) => a.dia - b.dia)) {
+  for (const f of [...D.fijos].filter((x) => L.tocaEnMes(x, anio, mes)).sort((a, b) => a.dia - b.dia)) {
     const hecho = L.hecho(f, clave);
     rap.append(h("button", { class: "chip" + (hecho ? " hecho" : ""), onclick: () => anadirRapido(f) }, hecho ? icono("check") : h("span", { class: "punto", style: { background: colorCat(f.categoria) } }),
       `${f.concepto} · ${f.tipo === "ingreso" ? "+" : ""}${L.eurosRedondo(f.importe)}`));
@@ -436,6 +416,7 @@ function filtrosActivos() {
   if (f.prioridad !== "todas") r.push([`Prioridad: ${f.prioridad}`, () => (f.prioridad = "todas")]);
   if (f.categoria) r.push([f.categoria, () => (f.categoria = "")]);
   if (f.semana) r.push(["Últimos 7 días", () => (f.semana = false)]);
+  if (f.etiqueta) r.push(["#" + f.etiqueta, () => (f.etiqueta = "")]);
   return r;
 }
 
@@ -444,10 +425,10 @@ function pintarMovimientos(cont) {
   const f = est.filtro;
   const hace7 = L.iso(new Date(L.hoy().getFullYear(), L.hoy().getMonth(), L.hoy().getDate() - 6));
   const lista = L.movimientosMes(D, est.anio, est.mes).filter((m) =>
-    (!q || L.normal(m.concepto + " " + m.categoria).includes(q)) &&
+    (!q || L.normal(m.concepto + " " + m.categoria + " " + (m.nota || "")).includes(q)) &&
     (f.tipo === "todos" || (f.tipo === "gastos") === (m.tipo === "gasto")) &&
     (f.prioridad === "todas" || (m.tipo === "gasto" && L.prioridadDe(D, m.categoria) === f.prioridad)) &&
-    (!f.categoria || m.categoria === f.categoria) && (!f.semana || m.fecha >= hace7));
+    (!f.categoria || m.categoria === f.categoria) && (!f.semana || m.fecha >= hace7) && (!f.etiqueta || L.etiquetasDe(m).includes(f.etiqueta)));
   cont.replaceChildren();
   if (!lista.length) { cont.append(h("div", { class: "vacio", text: q || filtrosActivos().length ? "Nada coincide con la búsqueda o los filtros" : "No hay movimientos este mes. Toca + para añadir uno." })); return; }
   const hoyI = L.hoyISO(), ayer = L.iso(new Date(L.hoy().getFullYear(), L.hoy().getMonth(), L.hoy().getDate() - 1));
@@ -461,7 +442,8 @@ function pintarMovimientos(cont) {
     const ing = m.tipo === "ingreso";
     ul.append(h("button", { class: "item", onclick: () => { const g = m.compartido && D.compartidos.find((x) => x.id === m.compartido); if (g) hojaCompartido(g); else hojaMovimiento(m); } },
       h("span", { class: "letra", style: { background: "var(--acento-suave)", color: colorCat(m.categoria) }, text: (m.categoria[0] || "?").toUpperCase() }),
-      h("span", { class: "medio" }, h("div", { class: "t1", text: m.concepto }), h("div", { class: "t2", text: m.categoria + (m.fijo ? " · fijo" : m.prestamo ? " · préstamo" : m.compartido ? " · compartido" : "") })),
+      h("span", { class: "medio" }, h("div", { class: "t1", text: m.concepto }), h("div", { class: "t2" }, m.categoria + (m.fijo ? " · fijo" : m.prestamo ? " · préstamo" : m.compartido ? " · compartido" : "") + (D.cuentas.length > 1 ? " · " + ((D.cuentas.find((x) => x.id === L.cuentaDe(D, m)) || {}).nombre || "") : ""),
+        L.etiquetasDe(m).filter((e) => !m.concepto.toLowerCase().includes("#" + e)).slice(0, 2).map((e) => h("span", { class: "etiqueta-chip", text: "#" + e })))),
       h("span", { class: "imp num" + (ing ? " verde" : ""), text: (ing ? "+" : "−") + L.euros(m.importe) })));
   }
 }
@@ -472,11 +454,14 @@ function hojaFiltros() {
     const tipos = ["todos", "gastos", "ingresos"], prios = ["todas", ...L.PRIORIDADES];
     const sel = h("select", { "aria-label": "Categoría" }, h("option", { value: "", text: "Todas las categorías" }), D.categorias.map((c) => h("option", { value: c, text: c })));
     sel.value = f.categoria;
+    const etqs = L.resumenEtiquetas(D);
+    const selE = h("select", { "aria-label": "Etiqueta" }, h("option", { value: "", text: "Todas las etiquetas" }), etqs.map((e) => h("option", { value: e.etiqueta, text: "#" + e.etiqueta })));
+    selE.value = f.etiqueta || "";
     hoja.append(h("label", { class: "campo" }, h("span", { text: "Tipo" })), segmento(["Todos", "Gastos", "Ingresos"], tipos.indexOf(f.tipo), (i) => (f.tipo = tipos[i])),
       h("label", { class: "campo" }, h("span", { text: "Prioridad de la categoría" })), segmento(["Todas", "Esencial", "Importante", "Prescindible"], prios.indexOf(f.prioridad), (i) => (f.prioridad = prios[i])),
-      campo("Categoría", sel), interruptor("Solo los últimos 7 días", f.semana, (v) => (f.semana = v)),
-      h("div", { class: "botones dos" }, h("button", { class: "boton", text: "Quitar filtros", onclick: () => { est.filtro = { tipo: "todos", prioridad: "todas", categoria: "", semana: false }; cerrar(); render(); } }),
-        h("button", { class: "boton primario", text: "Aplicar", onclick: () => { f.categoria = sel.value; est.filtro = f; cerrar(); render(); } })));
+      campo("Categoría", sel), etqs.length ? campo("Etiqueta", selE) : null, interruptor("Solo los últimos 7 días", f.semana, (v) => (f.semana = v)),
+      h("div", { class: "botones dos" }, h("button", { class: "boton", text: "Quitar filtros", onclick: () => { est.filtro = { tipo: "todos", prioridad: "todas", categoria: "", semana: false, etiqueta: "" }; cerrar(); render(); } }),
+        h("button", { class: "boton primario", text: "Aplicar", onclick: () => { f.categoria = sel.value; f.etiqueta = selE.value; est.filtro = f; cerrar(); render(); } })));
   });
 }
 
@@ -514,11 +499,17 @@ function hojaMovimiento(mov, previo) {
     const fechaDef = esMesActual(est.anio, est.mes) ? L.hoyISO() : L.fechaISO(est.anio, est.mes, 1);
     const fecha = h("input", { type: "date", value: mov ? mov.fecha : fechaDef });
     const cats = selectorCategoria(categoria, (c) => { categoria = c; categoriaTocada = true; actualizarAviso(); });
+    const nota = h("textarea", { rows: "2", placeholder: "Opcional. Usa #etiquetas: #viaje-roma", value: mov ? mov.nota || "" : (previo && previo.nota) || "" });
+    const selCuenta = D.cuentas.length > 1 ? selectorCuenta(mov ? L.cuentaDe(D, mov) : previo && previo.cuenta) : null;
+    const avisoRaro = h("div", { class: "aviso-vivo", "aria-live": "polite" });
 
     function actualizarAviso() {
       avisoVivo.className = "aviso-vivo"; avisoVivo.textContent = "";
+      avisoRaro.className = "aviso-vivo"; avisoRaro.textContent = "";
       if (tipo !== "gasto") return;
       const v = L.aCentimos(importe.value);
+      const raro = L.gastoInusual(D, categoria, v, fecha.value, mov && mov.id);
+      if (raro) { avisoRaro.className = "aviso-vivo ocre"; avisoRaro.textContent = `Ojo: es ${String(raro.veces).replace(".", ",")} veces lo que sueles gastar en ${categoria} (${L.euros(raro.mediana)}). ¿Está bien el importe?`; }
       const av = L.avisoGasto(D, categoria, v, fecha.value, mov && mov.id);
       if (!av) return;
       if (av.categoria) {
@@ -548,17 +539,23 @@ function hojaMovimiento(mov, previo) {
       if (!fecha.value) { aviso("Elige una fecha"); return; }
       categoria = L.asegurarCategoria(D, categoria);
       let guardado;
+      const extra = {};
+      if (nota.value.trim()) extra.nota = nota.value.trim();
+      if (selCuenta && selCuenta.value !== D.cuentas[0].id) extra.cuenta = selCuenta.value;
+      const raro = tipo === "gasto" && !editando ? L.gastoInusual(D, categoria, imp, fecha.value) : null;
       if (editando) {
-        Object.assign(mov, { importe: imp, concepto: con, fecha: fecha.value, categoria, tipo });
+        delete mov.nota; delete mov.cuenta;
+        Object.assign(mov, { importe: imp, concepto: con, fecha: fecha.value, categoria, tipo }, extra);
         if (mov.prestamo) for (const pr of D.prestamos) for (const pg of pr.pagos || []) if (pg.mov === mov.id) { pg.importe = imp; pg.fecha = fecha.value; }
         guardado = mov; aviso("Cambios guardados");
       } else {
-        guardado = { id: L.nuevoID(), fecha: fecha.value, concepto: con, categoria, importe: imp, tipo };
+        guardado = { id: L.nuevoID(), fecha: fecha.value, concepto: con, categoria, importe: imp, tipo, ...extra };
         D.movimientos.push(guardado);
         aviso(`Añadido: ${con} · ${L.euros(imp)}`);
       }
       est.anio = +fecha.value.slice(0, 4); est.mes = +fecha.value.slice(5, 7);
       await guardar(); cerrar(); render();
+      if (raro) setTimeout(() => aviso(`Gasto inusual: ${String(raro.veces).replace(".", ",")}× lo normal en ${categoria}`), 1500);
       avisarTopeTrasGuardar(guardado);
     };
     hoja.append(
@@ -568,7 +565,8 @@ function hojaMovimiento(mov, previo) {
         else if (tipo === "gasto" && categoria === "Ingresos") { categoria = D.categorias.find((c) => c !== "Ingresos"); cats.elegir(categoria); }
         actualizarAviso();
       }, "Tipo"),
-      importe, avisoVivo, campo("Concepto", concepto), datalist, h("label", { class: "campo" }, h("span", { text: "Categoría" })), cats, campo("Fecha", fecha),
+      importe, avisoVivo, avisoRaro, campo("Concepto", concepto), datalist, h("label", { class: "campo" }, h("span", { text: "Categoría" })), cats,
+      selCuenta ? h("div", { class: "dos" }, campo("Fecha", fecha), campo("Cuenta", selCuenta)) : campo("Fecha", fecha), campo("Nota", nota),
       h("div", { class: "botones" },
         h("button", { class: "boton primario", onclick: guardarMov }, icono("check"), editando ? "Guardar cambios" : "Añadir"),
         !editando ? h("button", { class: "boton", onclick: () => {
@@ -608,13 +606,14 @@ function hojaPresupuesto() {
 
 function paginaFijos(c) {
   c.append(cabeza("Fijos", null, h("button", { class: "redondo claro", "aria-label": "Recordatorios en el calendario", onclick: hojaCalendario }, icono("campana")), botonMas("Nuevo fijo", () => hojaFijo())),
-    h("p", { class: "intro", text: "Lo que se repite cada mes, en su día: alquiler, suscripciones, gimnasio, nómina… Pueden anotarse solos o con un toque." }));
-  const tf = L.totalFijos(D);
+    h("p", { class: "intro", text: "Lo que se repite cada mes (alquiler, gimnasio, nómina…) o una vez al año (seguro del coche, IBI, dominio…). Pueden anotarse solos o con un toque." }));
+  const tf = L.fijosDelMes(D);
   const izq = h("div"), der = h("div");
   c.append(h("div", { class: "columnas" }, izq, der));
   izq.append(h("div", { class: "bloque caja estad" },
     h("div", {}, h("span", { class: "e", text: "Gastos fijos al mes" }), h("span", { class: "v", text: L.euros(tf.gastos) })),
-    h("div", {}, h("span", { class: "e", text: "Ingresos fijos al mes" }), h("span", { class: "v verde", text: L.euros(tf.ingresos) }))));
+    h("div", {}, h("span", { class: "e", text: "Ingresos fijos al mes" }), h("span", { class: "v verde", text: L.euros(tf.ingresos) }))),
+    D.fijos.some((f) => f.periodo === "anual") ? h("p", { class: "sub", style: { marginTop: "-8px" }, text: "Los anuales cuentan aquí su parte de cada mes (importe ÷ 12)." }) : null);
 
   // Línea del mes con los días de cargo
   const t = L.hoy(), total = L.diasMes(t.getFullYear(), t.getMonth() + 1), hoyD = t.getDate();
@@ -622,17 +621,21 @@ function paginaFijos(c) {
   const svg = s("svg", { viewBox: `0 0 ${W} 58`, class: "grafico", role: "img", "aria-label": "Días del mes con cargos fijos" });
   for (let d = 1; d <= total; d++) svg.append(s("line", { x1: 6 + (d - 1) * paso, x2: 6 + (d - 1) * paso, y1: 24, y2: 32, stroke: "var(--futuro)", "stroke-width": 1.5, "stroke-linecap": "round" }));
   const diasConFijo = new Map();
-  for (const f of D.fijos) diasConFijo.set(Math.min(f.dia, total), f);
+  for (const f of D.fijos) if (L.tocaEnMes(f, t.getFullYear(), t.getMonth() + 1)) diasConFijo.set(Math.min(f.dia, total), f);
   for (const [d, f] of diasConFijo) svg.append(s("circle", { cx: 6 + (d - 1) * paso, cy: 28, r: 6, fill: colorCat(f.categoria) }));
   const xh = 6 + (hoyD - 1) * paso;
   svg.append(s("line", { x1: xh, x2: xh, y1: 12, y2: 42, stroke: "var(--texto)", "stroke-width": 1.5 }), s("text", { x: xh, y: 9, "text-anchor": "middle", class: "actual" }, "hoy"));
   for (const d of [1, 15, total]) svg.append(s("text", { x: 6 + (d - 1) * paso, y: 55, "text-anchor": "middle" }, String(d)));
   izq.append(h("div", { class: "bloque" }, h("div", { class: "sub", style: { fontWeight: "700" }, text: L.MESES[t.getMonth()] }), svg));
 
+  const sx = bloqueSuscripciones();
+  if (sx) izq.append(sx);
   if (!D.fijos.length) { der.append(h("div", { class: "caja vacio", text: "Aún no tienes fijos. Toca + para añadir el primero." })); return; }
   const clave = L.claveMes(t.getFullYear(), t.getMonth() + 1);
-  const pend = D.fijos.filter((f) => !L.hecho(f, clave)).sort((a, b) => a.dia - b.dia);
-  const hechos = D.fijos.filter((f) => L.hecho(f, clave)).sort((a, b) => a.dia - b.dia);
+  const esteMes = D.fijos.filter((f) => L.tocaEnMes(f, t.getFullYear(), t.getMonth() + 1));
+  const pend = esteMes.filter((f) => !L.hecho(f, clave)).sort((a, b) => a.dia - b.dia);
+  const hechos = esteMes.filter((f) => L.hecho(f, clave)).sort((a, b) => a.dia - b.dia);
+  const anuales = D.fijos.filter((f) => f.periodo === "anual" && !L.tocaEnMes(f, t.getFullYear(), t.getMonth() + 1)).sort((a, b) => (L.proximaFecha(a) || "9").localeCompare(L.proximaFecha(b) || "9"));
   if (pend.length) {
     der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Pendientes" }), h("div", { class: "lista" }, pend.map((f) => {
       const faltan = f.dia - hoyD;
@@ -649,24 +652,41 @@ function paginaFijos(c) {
         h("span", { class: "medio" }, h("div", { class: "t1", text: f.concepto }), h("div", { class: "t2", text: `Día ${f.dia} · ${f.auto ? "automático" : "manual"} · ${f.categoria}` })),
         h("span", { class: "imp num" + (f.tipo === "ingreso" ? " verde" : ""), text: (f.tipo === "ingreso" ? "+" : "−") + L.euros(f.importe) }))))));
   }
+  if (anuales.length) {
+    der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Anuales", h("span", { class: "der", text: "otros meses" })), h("div", { class: "lista" }, anuales.map((f) => {
+      const prox = L.proximaFecha(f);
+      return h("button", { class: "item", onclick: () => hojaFijo(f) }, h("span", { class: "letra", text: L.MESES[+f.mes - 1].slice(0, 3) }),
+        h("span", { class: "medio" }, h("div", { class: "t1", text: f.concepto }), h("div", { class: "t2", text: `${prox ? "Próximo: " + L.fechaES(prox) : "Cada " + mesMin(+f.mes)} · ${f.categoria}` })),
+        h("span", { class: "imp num" + (f.tipo === "ingreso" ? " verde" : "") }, (f.tipo === "ingreso" ? "+" : "−") + L.euros(f.importe), h("small", { text: "al año" })));
+    })), h("p", { class: "sub", text: "Truco: crea una hucha en Metas para ir apartando cada mes lo que costarán." })));
+  }
 }
 
 function hojaFijo(f) {
   const editando = !!f;
   let tipo = f ? f.tipo : "gasto", categoria = f ? f.categoria : (D.categorias.includes("Casa") ? "Casa" : D.categorias[0]), auto = f ? f.auto : true;
+  let anual = !!(f && f.periodo === "anual"), suscripcion = f ? L.esSuscripcion(f) : false, suscripcionTocada = !!(f && "suscripcion" in f);
   abrirHoja(editando ? "Editar fijo" : "Nuevo fijo", (hoja, cerrar) => {
     const concepto = h("input", { type: "text", placeholder: "Ej.: Alquiler, Netflix, Nómina", value: f ? f.concepto : "", autocomplete: "off" });
     const importe = entradaImporte(f && f.importe);
     const dia = h("input", { type: "number", inputmode: "numeric", min: "1", max: "31", placeholder: "1", value: f ? f.dia : "" });
-    const cats = selectorCategoria(categoria, (c) => (categoria = c));
+    const selMes = h("select", { "aria-label": "Mes del año" }, L.MESES.map((n, i) => h("option", { value: String(i + 1), text: n })));
+    selMes.value = String(f && f.mes ? f.mes : L.hoy().getMonth() + 1);
+    const campoMes = campo("¿En qué mes?", selMes);
+    campoMes.hidden = !anual;
+    const intSus = h("div");
+    const pintarSus = () => intSus.replaceChildren(interruptor("Es una suscripción (Netflix, Spotify, gimnasio…)", suscripcion, (v) => { suscripcion = v; suscripcionTocada = true; }));
+    pintarSus();
+    const cats = selectorCategoria(categoria, (c) => { categoria = c; if (!suscripcionTocada) { suscripcion = c === "Suscripciones"; pintarSus(); } });
     const ayuda = h("p", { class: "sub" });
-    const ponerAyuda = () => (ayuda.textContent = auto ? "Cada mes, al llegar ese día, se añadirá solo a tus movimientos." : "Aparecerá en «Añadir rápido» para anotarlo con un toque cuando lo pagues.");
+    const ponerAyuda = () => (ayuda.textContent = auto ? `Cada ${anual ? "año" : "mes"}, al llegar ese día, se añadirá solo a tus movimientos.` : "Aparecerá en «Añadir rápido» para anotarlo con un toque cuando lo pagues.");
     ponerAyuda();
     hoja.append(
       segmento(["Gasto", "Ingreso"], tipo === "ingreso" ? 1 : 0, (i) => { tipo = i ? "ingreso" : "gasto"; if (tipo === "ingreso") { categoria = L.asegurarCategoria(D, "Ingresos"); cats.elegir(categoria); } }),
-      campo("Concepto", concepto), h("div", { class: "dos" }, campo("Importe (€)", importe), campo("Día del mes", dia)),
+      segmento(["Cada mes", "Una vez al año"], anual ? 1 : 0, (i) => { anual = i === 1; campoMes.hidden = !anual; ponerAyuda(); }, "Cada cuánto"),
+      campo("Concepto", concepto), h("div", { class: "dos" }, campo("Importe (€)", importe), campo("Día del mes", dia)), campoMes,
       h("label", { class: "campo" }, h("span", { text: "Categoría" })), cats,
-      interruptor("Anotarlo automáticamente", auto, (v) => { auto = v; ponerAyuda(); }), ayuda,
+      interruptor("Anotarlo automáticamente", auto, (v) => { auto = v; ponerAyuda(); }), ayuda, tipo === "gasto" || !f ? intSus : null,
       h("div", { class: "botones" },
         h("button", { class: "boton primario", onclick: async () => {
           const con = concepto.value.trim(); if (!con) { aviso("Escribe un concepto"); concepto.focus(); return; }
@@ -675,10 +695,12 @@ function hojaFijo(f) {
           if (!(d >= 1 && d <= 31)) { aviso("El día del mes debe ser un número del 1 al 31"); dia.focus(); return; }
           categoria = L.asegurarCategoria(D, categoria);
           const t = L.hoy(), actual = L.claveMes(t.getFullYear(), t.getMonth() + 1);
-          if (editando) { Object.assign(f, { concepto: con, importe: imp, dia: d, tipo, categoria, auto }); aviso("Fijo actualizado (se aplica a partir de ahora)"); }
+          const periodo = anual ? { periodo: "anual", mes: +selMes.value } : { periodo: "mensual" };
+          if (editando) { delete f.mes; Object.assign(f, { concepto: con, importe: imp, dia: d, tipo, categoria, auto, suscripcion: tipo === "gasto" && suscripcion }, periodo); aviso("Fijo actualizado (se aplica a partir de ahora)"); }
           else {
-            const nuevo = { id: L.nuevoID(), concepto: con, categoria, importe: imp, tipo, dia: d, auto, desde: actual, hechos: [] };
-            if (auto && t.getDate() >= d && !(await confirmar(`El día ${d} de este mes ya ha pasado.\n¿Anoto ya «${con}» en ${mesMin(t.getMonth() + 1)}?\n(Di que no si ya lo habías apuntado.)`, "Sí, anotarlo", false))) L.marcar(nuevo, actual);
+            const nuevo = { id: L.nuevoID(), concepto: con, categoria, importe: imp, tipo, dia: d, auto, desde: actual, hechos: [], suscripcion: tipo === "gasto" && suscripcion, ...periodo };
+            const tocaYa = L.tocaEnMes(nuevo, t.getFullYear(), t.getMonth() + 1);
+            if (auto && tocaYa && t.getDate() >= d && !(await confirmar(`El día ${d} de este mes ya ha pasado.\n¿Anoto ya «${con}» en ${mesMin(t.getMonth() + 1)}?\n(Di que no si ya lo habías apuntado.)`, "Sí, anotarlo", false))) L.marcar(nuevo, actual);
             D.fijos.push(nuevo); L.generarFijos(D); aviso("Fijo añadido: " + con);
           }
           await guardar(); cerrar(); render();
@@ -695,6 +717,7 @@ function paginaMetas(c) {
     h("p", { class: "intro", text: "Pon topes a lo que menos te importa, guarda para lo que más te importa y mira cómo vas mes a mes." }));
   const izq = h("div"), der = h("div");
   c.append(h("div", { class: "columnas" }, izq, der));
+  izq.append(bloqueIndice());
 
   // ── Progreso ──
   const hayMedida = D.presupuesto > 0 || Object.values(D.topes).some((x) => x > 0);
@@ -711,7 +734,7 @@ function paginaMetas(c) {
       h("div", { class: "racha" }, h("span", { class: "numero", text: String(r) }), h("span", {}, h("div", { style: { fontWeight: "700" }, text: r === 1 ? "mes cumpliendo" : "meses seguidos cumpliendo" }), h("div", { class: "sub", text: "dentro del presupuesto y de todos tus topes" }))),
       h("div", { class: "meses-racha", "aria-label": "Últimos 6 meses" }, ultimos.map(([a2, m2, ok]) => h("span", { class: ok === true ? "ok" : ok === false ? "no" : "", title: `${nombreMes(a2, m2)}: ${ok === true ? "cumplido" : ok === false ? "no cumplido" : "sin datos"}` }))),
       h("div", { class: "sub", style: { display: "flex", justifyContent: "space-between", marginTop: "4px" } }, h("span", { text: L.MESES[ultimos[0][1] - 1].slice(0, 3) }), h("span", { text: L.MESES[ultimos[5][1] - 1].slice(0, 3) })),
-      L.resumenMes(D, pa, pm) ? h("button", { class: "enlace", text: `Ver el resumen de ${mesMin(pm)}`, onclick: () => hojaResumen(pa, pm) }) : null));
+      L.resumenMes(D, pa, pm) ? h("button", { class: "enlace", text: D.cierres.includes(L.claveMes(pa, pm)) ? `Ver el cierre de ${mesMin(pm)}` : `Cerrar ${mesMin(pm)}`, onclick: () => hojaCierre(pa, pm) }) : null));
   }
   izq.append(prog);
 
@@ -732,18 +755,22 @@ function paginaMetas(c) {
   izq.append(bt);
 
   // ── Objetivos ──
-  const bo = h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Objetivos de ahorro" }));
-  if (!D.objetivos.length) bo.append(h("div", { class: "caja texto-largo" }, "¿Un viaje, un ordenador, un colchón para imprevistos? Crea un objetivo con + y la app te dirá cuánto apartar cada mes para llegar a tiempo."));
+  const bo = h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Objetivos, colchón y huchas" }));
+  if (!D.objetivos.length) bo.append(h("div", { class: "caja texto-largo" }, "¿Un viaje, un ordenador, el seguro del coche? Crea un objetivo con + y la app te dirá cuánto apartar cada mes para llegar a tiempo."));
+  if (!D.objetivos.some((o) => o.tipo === "colchon")) bo.append(h("button", { class: "nota-aviso", style: { marginBottom: "12px" }, onclick: hojaColchon }, icono("escudo"),
+    h("span", {}, h("b", { text: "Crea tu colchón de emergencia" }), h("span", { class: "t2", text: "3 o 6 meses de gastos para imprevistos, calculado con lo que gastas" }))));
   for (const o of D.objetivos) {
     const e = L.estadoObjetivo(o);
-    const linea = e.completado ? "¡Conseguido!" : e.meses === 0 ? `Fecha cumplida · faltan ${L.euros(e.falta)}`
+    const linea = o.tipo === "colchon" ? (e.completado ? `¡Completo! Cubre ${o.mesesColchon} meses de gastos` : `Cubre ${String(Math.floor(e.frac * (o.mesesColchon || 3) * 10) / 10).replace(".", ",")} de ${o.mesesColchon || 3} meses · se ajusta solo a tu gasto medio`)
+      : e.completado ? (o.tipo === "hucha" ? `¡Lista para ${mesMin(+o.fecha.slice(5))}!` : "¡Conseguido!") : e.meses === 0 ? `Fecha cumplida · faltan ${L.euros(e.falta)}`
       : e.porMes != null ? `${e.atrasado ? "Vas algo por detrás: " : ""}aparta ${L.euros(e.porMes)} al mes hasta ${mesMin(+o.fecha.slice(5))} de ${o.fecha.slice(0, 4)}` : `Faltan ${L.euros(e.falta)}`;
     bo.append(h("div", { class: "caja", style: { marginBottom: "12px" } },
       h("button", { style: { all: "unset", display: "block", width: "100%", cursor: "pointer" }, onclick: () => hojaDetalleObjetivo(o) },
-        h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "10px" } }, h("span", { style: { fontWeight: "800", fontSize: "17px" }, text: o.nombre }),
+        h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "10px" } }, h("span", { style: { fontWeight: "600", fontSize: "17px" } }, o.nombre, o.tipo === "hucha" ? h("span", { class: "etiqueta-chip", text: "hucha" }) : o.tipo === "colchon" ? h("span", { class: "etiqueta-chip", text: "colchón" }) : null),
           h("span", { class: "num", style: { fontWeight: "700" } }, L.euros(e.ahorrado), h("span", { class: "sub", text: ` de ${L.eurosRedondo(o.meta)}` }))),
         lineaHitos(e), h("div", { class: "sub " + (e.atrasado ? "ocre" : e.completado ? "verde" : ""), style: { fontWeight: "700", marginTop: "6px" }, text: linea })),
-      e.completado ? null : h("button", { class: "pastilla", style: { marginTop: "10px" }, onclick: () => hojaAportacion(o) }, icono("plus"), "Apartar dinero")));
+      e.completado ? (o.tipo === "hucha" ? h("button", { class: "pastilla", style: { marginTop: "10px" }, onclick: () => hojaPagarHucha(o) }, icono("check"), "Ya lo he pagado") : null)
+        : h("button", { class: "pastilla", style: { marginTop: "10px" }, onclick: () => hojaAportacion(o) }, icono("plus"), "Apartar dinero")));
   }
   der.append(bo);
 }
@@ -781,8 +808,15 @@ function hojaTope(cat) {
 
 function hojaObjetivo(o) {
   const editando = !!o;
-  abrirHoja(editando ? "Editar objetivo" : "Nuevo objetivo", (hoja, cerrar) => {
+  if (o && o.tipo === "colchon") { hojaEditarColchon(o); return; }
+  let hucha = !!(o && o.tipo === "hucha");
+  abrirHoja(editando ? (hucha ? "Editar hucha" : "Editar objetivo") : "Nuevo objetivo", (hoja, cerrar) => {
     const nombre = h("input", { type: "text", placeholder: "Ej.: Viaje de verano", value: o ? o.nombre : "", autocomplete: "off" });
+    const explica = h("p", { class: "sub" });
+    const ponerTipo = () => { nombre.placeholder = hucha ? "Ej.: Seguro del coche, IBI, regalos de Navidad" : "Ej.: Viaje de verano";
+      explica.textContent = hucha ? "Una hucha reparte un gasto anual entre los meses: apartas un poco cada mes y, cuando llega el pago, ya lo tienes. Después vuelve a empezar para el año siguiente." : ""; };
+    ponerTipo();
+    if (!editando) hoja.append(segmento(["Objetivo", "Hucha para un gasto anual", "Colchón"], 0, (i) => { if (i === 2) { cerrar(); hojaColchon(); return; } hucha = i === 1; ponerTipo(); }, "Tipo"), explica);
     const meta = entradaImporte(o && o.meta);
     const t = L.hoy();
     const [fa, fm] = L.sumarMeses(t.getFullYear(), t.getMonth() + 1, 6);
@@ -797,7 +831,7 @@ function hojaObjetivo(o) {
         if (editando) Object.assign(o, { nombre: n, meta: v, fecha: fecha.value });
         else {
           const ini = inicial.value.trim() ? L.aCentimos(inicial.value) : 0;
-          D.objetivos.push({ id: L.nuevoID(), nombre: n, meta: v, fecha: fecha.value, creado: L.hoyISO(), aportaciones: ini > 0 ? [{ id: L.nuevoID(), fecha: L.hoyISO(), importe: ini }] : [] });
+          D.objetivos.push({ id: L.nuevoID(), nombre: n, meta: v, fecha: fecha.value, creado: L.hoyISO(), ...(hucha ? { tipo: "hucha" } : {}), aportaciones: ini > 0 ? [{ id: L.nuevoID(), fecha: L.hoyISO(), importe: ini }] : [] });
         }
         await guardar(); cerrar(); aviso(editando ? "Objetivo actualizado" : "Objetivo creado: " + n); render();
       } }, icono("check"), editando ? "Guardar cambios" : "Crear objetivo")));
@@ -828,7 +862,7 @@ function hojaDetalleObjetivo(o) {
   abrirHoja(o.nombre, (hoja, cerrar) => {
     const e = L.estadoObjetivo(o);
     hoja.append(h("div", { class: "etiqueta", text: "Llevas apartado" }), h("div", { class: "cifra media", text: L.euros(e.ahorrado) }),
-      h("div", { class: "sub", text: `de ${L.euros(o.meta)} para ${mesMin(+o.fecha.slice(5))} de ${o.fecha.slice(0, 4)}` }), lineaHitos(e),
+      h("div", { class: "sub", text: o.fecha ? `de ${L.euros(o.meta)} para ${mesMin(+o.fecha.slice(5))} de ${o.fecha.slice(0, 4)}` : `de ${L.euros(o.meta)} (${o.mesesColchon || 3} meses de tu gasto medio)` }), lineaHitos(e),
       h("div", { style: { marginTop: "12px" } }, dato("Te falta", L.euros(e.falta)), e.porMes != null && !e.completado ? dato("Al mes, hasta la fecha", L.euros(e.porMes)) : null),
       h("h2", { class: "titulo", style: { marginTop: "18px" }, text: "Movimientos del objetivo" }));
     const lista = h("div", { class: "lista" });
@@ -838,9 +872,37 @@ function hojaDetalleObjetivo(o) {
         h("span", { class: "medio" }, h("div", { class: "t1", text: L.fechaES(ap.fecha) }), h("div", { class: "t2", text: "Toca para borrarlo" })),
         h("span", { class: "imp num" + (ap.importe > 0 ? " verde" : ""), text: L.conSigno(ap.importe) })));
     }
+    if (o.tipo === "hucha") hoja.append(h("div", { class: "botones" }, h("button", { class: "boton primario", onclick: () => { cerrar(); hojaPagarHucha(o); } }, icono("check"), "Ya lo he pagado")),
+      (o.ciclos || []).length ? h("p", { class: "sub", text: "Años anteriores: " + o.ciclos.map((x) => `${x.fecha.slice(0, 4)} · ${L.euros(x.ahorrado)}`).join(" · ") }) : null);
     hoja.append(lista, h("div", { class: "botones dos", style: { marginTop: "16px" } },
       h("button", { class: "boton", onclick: () => hojaObjetivo(o) }, icono("editar"), "Editar"),
       h("button", { class: "boton peligro", onclick: () => { cerrar(); conDeshacer(`Objetivo borrado: ${o.nombre}`, () => { D.objetivos = D.objetivos.filter((x) => x.id !== o.id); }); } }, icono("borrar"), "Borrar")));
+  });
+}
+
+// Pagar una hucha anual: apunta el gasto y la hucha vuelve a empezar para el año siguiente
+function hojaPagarHucha(o) {
+  abrirHoja(`Pagar «${o.nombre}»`, (hoja, cerrar) => {
+    const e = L.estadoObjetivo(o);
+    const importe = entradaImporte(o.meta, true);
+    let categoria = o.categoria || (D.categorias.includes("Casa") ? "Casa" : D.categorias.find((c) => c !== "Ingresos"));
+    hoja.append(h("p", { class: "texto-largo", text: `Tenías ${L.euros(e.ahorrado)} apartados. Se apuntará el gasto y la hucha volverá a empezar para ${mesMin(+o.fecha.slice(5))} del año que viene.` }),
+      importe, h("label", { class: "campo" }, h("span", { text: "Categoría del gasto" })), selectorCategoria(categoria, (c) => (categoria = c), { sinIngresos: true }),
+      h("div", { class: "botones" }, h("button", { class: "boton primario", onclick: async () => {
+        const v = leerImporte(importe, "importe"); if (v == null) return;
+        categoria = L.asegurarCategoria(D, categoria);
+        D.movimientos.push({ id: L.nuevoID(), fecha: L.hoyISO(), concepto: o.nombre, categoria, importe: v, tipo: "gasto", nota: "Pagado con la hucha" });
+        o.categoria = categoria; L.renovarHucha(o);
+        await guardar(); cerrar(); render(); aviso(`Apuntado: ${o.nombre} · ${L.euros(v)}. La hucha vuelve a empezar.`);
+      } }, icono("check"), "Apuntar el pago")));
+  });
+}
+function hojaEditarColchon(o) {
+  abrirHoja("Colchón de emergencia", (hoja, cerrar) => {
+    let meses = o.mesesColchon || 3;
+    hoja.append(h("p", { class: "texto-largo", text: `Tu gasto medio es de ${L.euros(L.gastoMedioMensual(D))} al mes. La meta se recalcula sola cuando cambia.` }),
+      segmento(["3 meses", "6 meses"], meses === 6 ? 1 : 0, (i) => (meses = i ? 6 : 3), "Meses a cubrir"),
+      h("div", { class: "botones" }, h("button", { class: "boton primario", onclick: async () => { o.mesesColchon = meses; L.actualizarColchon(D); await guardar(); cerrar(); render(); } }, icono("check"), "Guardar")));
   });
 }
 
@@ -931,6 +993,18 @@ function paginaAnio(c) {
       h("div", { class: "dato", style: { borderBottom: "0" } }, h("span", { text: "Media al mes" }), h("span", { class: media < 0 ? "terracota" : "", text: L.conSigno(media) }))));
   }
 
+  // ── 50/30/20 y patrimonio ──
+  if (a === L.hoy().getFullYear()) {
+    izq.append(bloque503020());
+    if (D.cuentas.length) {
+      const pt = L.patrimonio(D);
+      izq.append(h("button", { class: "bloque caja", style: { width: "100%", textAlign: "left", display: "block" }, onclick: () => irA("mas", "cuentas") },
+        h("div", { class: "versal", text: "Patrimonio neto" }), h("div", { class: "cifra media" + (pt.neto < 0 ? " terracota" : ""), text: L.euros(pt.neto) }),
+        h("div", { class: "sub", text: `En cuentas ${L.euros(pt.cuentas)}${pt.deuda ? ` · préstamos −${L.euros(pt.deuda)}` : ""} · toca para ver el detalle` })));
+    }
+  }
+  izq.append(h("div", { class: "bloque" }, h("button", { class: "boton", onclick: () => { const [ma, mm] = mesParaIndice(); hojaEstadoCuentas(ma, mm); } }, icono("doc"), "Estado de cuentas mensual (PDF)")));
+
   // ── Por años ──
   const lista = h("div", { class: "lista" });
   for (const p of [...anios].reverse()) {
@@ -990,6 +1064,7 @@ function paginaMas(c) {
   c.append(h("div", { class: "columnas" }, izq, der));
   let deuda = 0;
   for (const p of D.prestamos) { const e = L.estadoPrestamo(p); deuda += e.pendiente + e.acumulado; }
+  izq.append(bloqueTu());
   izq.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Organizar" }), h("div", { class: "caja", style: { padding: "2px 16px" } },
     ajuste("amigos", "Gastos compartidos", (() => { const t = L.totalesCompartidos(D); return t.meDeben || t.debo ? [t.meDeben ? `te deben ${L.euros(t.meDeben)}` : null, t.debo ? `debes ${L.euros(t.debo)}` : null].filter(Boolean).join(" · ") : "Cenas, viajes y regalos a medias con amigos"; })(), () => irA("mas", "compartidos")),
     ajuste("banco", "Préstamos", D.prestamos.length ? `${D.prestamos.length} · debes ${L.euros(deuda)}` : "Lo que debes y lo que vas pagando", () => irA("mas", "prestamos")),
@@ -1001,16 +1076,10 @@ function paginaMas(c) {
   izq.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Tus datos" }), h("div", { class: "caja", style: { padding: "2px 16px" } },
     ajuste("guardar", "Copia de seguridad", "Guárdala en Archivos, iCloud Drive u OneDrive", hojaExportar),
     ajuste("dispositivos", "Pasar a otro dispositivo", "Del móvil al ordenador o al revés", hojaExportar),
-    ajuste("restaurar", "Abrir una copia", "Recuperarla o combinarla con estos datos", hojaAbrirCopia))));
+    ajuste("restaurar", "Abrir una copia", "Recuperarla o combinarla con estos datos", hojaAbrirCopia),
+    ajuste("importar", "Exportar a Excel", "Todos tus movimientos en un archivo CSV", exportarExcel))));
 
-  const modos = ["auto", "claro", "oscuro"];
-  der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Apariencia" }),
-    segmento(["Automático", "Claro", "Oscuro"], modos.indexOf(AJ.tema), (i) => { AJ.tema = modos[i]; guardarAjustes(); aplicarTema(); render(); }, "Tema"),
-    h("p", { class: "sub", style: { margin: "-4px 0 0" }, text: "«Automático» sigue el modo claro u oscuro del dispositivo." }),
-    h("div", { class: "paletas", role: "radiogroup", "aria-label": "Paleta de color" }, PALETAS.map(([id, nombre, fondo, acento]) =>
-      h("button", { type: "button", role: "radio", "aria-checked": String((AJ.paleta || "salvia") === id), class: "paleta-op" + ((AJ.paleta || "salvia") === id ? " elegida" : ""),
-        onclick: () => { AJ.paleta = id; guardarAjustes(); aplicarTema(); render(); } },
-        h("span", { class: "muestra", style: { background: `linear-gradient(135deg, ${fondo} 50%, ${acento} 50%)` } }), nombre)))));
+  der.append(bloqueApariencia());
 
   der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Seguridad" }), h("div", { class: "caja" },
     interruptor("Bloquear con un PIN", AJ.pin, (v) => (v ? hojaActivarPin() : hojaDesactivarPin())),
@@ -1027,7 +1096,8 @@ function paginaMas(c) {
   der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Privacidad" }), h("p", { class: "texto-largo", style: { margin: 0 } },
     "Tus datos se guardan ", h("b", { text: "solo en este dispositivo" }), ". La app no tiene servidor, ni anuncios, ni estadísticas, y una regla del navegador le ",
     h("b", { text: "impide conectarse a internet" }), ": aunque quisiera, no podría enviar nada.")));
-  der.append(h("div", { class: "bloque" }, h("p", { class: "sub", text: `Oasis · control de gastos · versión 2.3 · ${D.movimientos.length} movimientos · letra Manrope (licencia OFL)` })));
+  der.append(h("div", { class: "bloque", style: { display: "flex", gap: "12px", alignItems: "center" } }, logoSigma(34),
+    h("p", { class: "sub", style: { margin: "0" }, text: `Sigma · control de gastos · versión 3.0 · ${D.movimientos.length} movimientos · letra Inter Tight (licencia OFL)` })));
 }
 
 // ─────────── Instalar la app (cada sistema a su manera) ───────────
@@ -1041,7 +1111,7 @@ function tarjetaInstalar(enMes) {
   const sis = sistema();
   const pasos = sis === "ios" ? ["Toca ", h("b", { text: "Compartir" }), " en Safari y luego ", h("b", { text: "«Añadir a pantalla de inicio»" }), "."]
     : sis === "android" ? ["En Chrome, abre el menú ", h("b", { text: "⋮" }), " y toca ", h("b", { text: "«Instalar app»" }), "."]
-      : ["En Edge o Chrome, pulsa el icono de ", h("b", { text: "instalar" }), " de la barra de direcciones o, en el menú, ", h("b", { text: "«Instalar Oasis»" }), "."];
+      : ["En Edge o Chrome, pulsa el icono de ", h("b", { text: "instalar" }), " de la barra de direcciones o, en el menú, ", h("b", { text: "«Instalar Sigma»" }), "."];
   return h("div", { class: "bloque caja" }, h("h2", { class: "titulo", text: "Instálala como app" }),
     h("p", { class: "texto-largo", style: { margin: "0 0 10px" } }, ...pasos, " Así tendrás su icono y funcionará sin conexión. Los datos de la app instalada y los de esta pestaña del navegador son independientes."),
     h("div", { class: "botones" + (enMes ? " dos" : "") },
@@ -1495,18 +1565,18 @@ function hojaCalendario() {
         h("b", { text: sis === "ios" ? "En el iPhone: " : sis === "android" ? "En Android: " : "En el ordenador: " }),
         sis === "ios" ? "toca «Crear recordatorios» y elige «Guardar en Archivos». Luego abre el archivo desde la app Archivos y toca «Añadir todo» al calendario."
           : sis === "android" ? "toca «Crear recordatorios» y abre el archivo descargado con tu app de calendario. Si es Google Calendar, impórtalo desde calendar.google.com → Configuración → Importar."
-            : "se descargará el archivo «oasis-pagos.ics». Ábrelo con doble clic y se añadirá a Outlook o al Calendario de Windows."),
-      h("p", { class: "sub", text: "Si más adelante cambias tus fijos, borra el calendario «Oasis · pagos del mes» o sus eventos y crea el archivo de nuevo." }),
+            : "se descargará el archivo «sigma-pagos.ics». Ábrelo con doble clic y se añadirá a Outlook o al Calendario de Windows."),
+      h("p", { class: "sub", text: "Si más adelante cambias tus fijos, borra el calendario «Sigma · pagos fijos» o sus eventos y crea el archivo de nuevo. Los fijos anuales se repiten una vez al año." }),
       h("div", { class: "botones" }, h("button", { class: "boton primario", onclick: async () => {
         const r = L.calendarioICS(D, { avisar, ingresos });
         if (!r.eventos) { aviso("No hay pagos que añadir"); return; }
-        const archivo = new File([r.texto], "oasis-pagos.ics", { type: "text/calendar" });
+        const archivo = new File([r.texto], "sigma-pagos.ics", { type: "text/calendar" });
         cerrar();
         try {
-          if (sis !== "ordenador" && navigator.canShare && navigator.canShare({ files: [archivo] })) { await navigator.share({ files: [archivo], title: "Pagos de Oasis" }); aviso(`${r.eventos} recordatorios listos`); return; }
+          if (sis !== "ordenador" && navigator.canShare && navigator.canShare({ files: [archivo] })) { await navigator.share({ files: [archivo], title: "Pagos de Sigma" }); aviso(`${r.eventos} recordatorios listos`); return; }
         } catch (e) { if (e.name === "AbortError") return; }
         const url = URL.createObjectURL(archivo);
-        const a = h("a", { href: url, download: "oasis-pagos.ics" }); document.body.append(a); a.click(); a.remove();
+        const a = h("a", { href: url, download: "sigma-pagos.ics" }); document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 10000);
         aviso(`Archivo con ${r.eventos} recordatorios descargado`);
       } }, icono("campana"), "Crear recordatorios")));
@@ -1537,6 +1607,7 @@ function abrirDesdeEnlace() {
   if (q.get("apuntar")) apuntarFrase(q.get("apuntar"));
   else if (q.get("nuevo") === "gasto") hojaMovimiento();
   else if (q.get("nuevo") === "compartido") hojaCompartido();
+  else if (q.get("informe")) { const [a, m] = mesParaIndice(); hojaEstadoCuentas(a, m); }
 }
 
 // ═════════════════════════ Importar extracto del banco ═════════════════════════
@@ -1650,16 +1721,17 @@ function hojaExportar() {
       if (AJ.pin && claveCripto) contenido.cifrado = await cifrar(D, claveCripto, salCripto);
       else if (clave.value) { const sal = crypto.getRandomValues(new Uint8Array(16)); contenido.cifrado = await cifrar(D, await derivarClave(clave.value, sal), sal); }
       else contenido.datos = D;
-      const nombre = `oasis-copia-${L.hoyISO()}.json`;
+      const nombre = `sigma-copia-${L.hoyISO()}.json`;
+      AJ.ultimaCopia = Date.now(); guardarAjustes();
       const archivo = new File([JSON.stringify(contenido)], nombre, { type: "application/json" });
       cerrar();
       try {
-        if (navigator.canShare && navigator.canShare({ files: [archivo] }) && sistema() !== "ordenador") { await navigator.share({ files: [archivo], title: "Copia de Oasis" }); aviso("Copia lista"); return; }
+        if (navigator.canShare && navigator.canShare({ files: [archivo] }) && sistema() !== "ordenador") { await navigator.share({ files: [archivo], title: "Copia de Sigma" }); aviso("Copia lista"); render(); return; }
       } catch (e) { if (e.name === "AbortError") return; }
       const url = URL.createObjectURL(archivo);
       const a = h("a", { href: url, download: nombre }); document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      aviso("Copia descargada: " + nombre);
+      aviso("Copia descargada: " + nombre); render();
     } }, icono("guardar"), "Guardar copia")));
   });
 }
@@ -1705,6 +1777,598 @@ function elegirModo(datos) {
   });
 }
 
+// ═════════════════════════ SIGMA: identidad y funciones nuevas ═════════════════════════
+
+const METALES = [["oro", "Oro", "#C9AA72", "#B8975C", "#AA8C57", "#9D752A", "#D4AF76"], ["champan", "Champán", "#D3C6AE", "#C5B395", "#B7A587", "#897149", "#D4C3A7"], ["bronce", "Bronce", "#BE9F7B", "#AB8A64", "#997C5B", "#845C32", "#C9A67B"], ["cobre", "Cobre", "#CC9E81", "#B88466", "#A8775C", "#9A5637", "#D99F84"], ["rosa", "Oro rosa", "#D4B8AA", "#C7A494", "#B79585", "#956454", "#D7B1A1"], ["laton", "Latón", "#C4B785", "#B1A36E", "#A09263", "#77642B", "#CCBD84"], ["platino", "Platino", "#D3CEC6", "#C7C2B8", "#BAB4AA", "#6D6961", "#D2CDC4"], ["perla", "Perla", "#D9D0C4", "#CFC4B6", "#C3B7A7", "#807260", "#DAD0C1"], ["arena", "Arena", "#CFC0A6", "#C3B195", "#B5A387", "#7C6845", "#D1BE9F"], ["miel", "Miel", "#D6B47C", "#CCA365", "#BC945B", "#926425", "#DFB474"], ["caramelo", "Caramelo", "#C49E80", "#B38C6C", "#A27F62", "#895C38", "#CDA684"], ["moca", "Moca", "#AE9683", "#9C8674", "#8D796A", "#6D5647", "#C2AA97"]]; // [id, nombre, degradado 1, 2, 3, tono en claro, tono en oscuro]
+
+// Logo Σ: sus colores salen de estilos.css, así que cambia solo con el tema (claro: Σ negra sobre marfil · oscuro: Σ metálica sobre negro)
+function logoSigma(t = 36) {
+  const e = s("svg", { viewBox: "0 0 1024 1024", class: "logo", "aria-hidden": "true" });
+  e.style.width = t + "px"; e.style.height = t + "px";
+  e.append(s("rect", { x: 8, y: 8, width: 1008, height: 1008, rx: 222, fill: "var(--logo-fondo)", stroke: "var(--logo-borde)", "stroke-width": 16 }),
+    s("polyline", { points: "682,321 353,321 539,512 353,703 682,703", fill: "none", stroke: "var(--logo-sigma)", "stroke-width": 79, "stroke-linejoin": "miter", "stroke-miterlimit": 10 }),
+    s("rect", { x: 300, y: 512, width: 430, height: 240, fill: "var(--logo-fondo)", opacity: 0.42 }), s("rect", { x: 300, y: 506, width: 430, height: 12, fill: "var(--logo-fondo)" }));
+  return e;
+}
+
+// Saludo según la hora, con tu nombre si lo has puesto
+function saludo() {
+  if (AJ.saludo === false) return "";
+  const hr = new Date().getHours();
+  const base = hr >= 6 && hr < 14 ? "Buenos días" : hr >= 14 && hr < 21 ? "Buenas tardes" : "Buenas noches";
+  return AJ.nombre ? `${base}, ${AJ.nombre}` : base;
+}
+
+// ─────────── Modo privado: difumina las cantidades ───────────
+function aplicarPrivado() { if (AJ.privado) document.documentElement.dataset.privado = ""; else delete document.documentElement.dataset.privado; }
+function alternarPrivado() { AJ.privado = !AJ.privado; guardarAjustes(); aplicarPrivado(); render(); aviso(AJ.privado ? "Cifras ocultas" : "Cifras visibles"); }
+const botonPrivado = () => h("button", { class: "icono-btn", "aria-label": AJ.privado ? "Mostrar las cifras" : "Ocultar las cifras", "aria-pressed": String(!!AJ.privado), onclick: alternarPrivado }, icono(AJ.privado ? "ojoNo" : "ojo"));
+
+// ─────────── La tarjeta del mes ───────────
+function partirCifra(c) { const t = L.euros(Math.abs(c)); const i = t.lastIndexOf(","); return [(c < 0 ? "−" : "") + t.slice(0, i), t.slice(i)]; }
+const sinMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function tarjetaMes(p, dis, anio, mes) {
+  const nm = mesMin(mes);
+  let et, valor, frac = null, marca = null, pie, alTocar;
+  if (p.momento === 0 && dis) {
+    et = dis.restante < 0 ? `Te has pasado · ${nm}` : `Disponible · ${nm}`;
+    valor = dis.restante;
+    frac = (dis.gastado + dis.pendientes + (dis.huchas || 0)) / dis.presupuesto;
+    marca = (L.hoy().getDate() - 0.5) / L.diasMes(anio, mes);
+    pie = dis.restante < 0 ? "Frena lo prescindible hasta fin de mes" : `${L.euros(dis.porDia)} al día · ${dis.dias} ${dis.dias === 1 ? "día" : "días"}`;
+    alTocar = () => hojaDesglose(dis, anio, mes);
+  } else if (p.momento === 0) {
+    et = `Balance · ${nm}`; valor = p.ingresoReal - p.gastoReal; pie = "Toca para poner un presupuesto"; alTocar = hojaPresupuesto;
+  } else if (p.momento === -1) {
+    et = `Gastaste en ${nm}`; valor = p.gastoReal; frac = D.presupuesto ? p.gastoReal / D.presupuesto : null;
+    pie = D.presupuesto ? (p.gastoReal <= D.presupuesto ? "Dentro del presupuesto" : `${L.euros(p.gastoReal - D.presupuesto)} por encima`) : `Ingresos ${L.euros(p.ingresoReal)}`;
+    alTocar = () => hojaEstadoCuentas(anio, mes);
+  } else {
+    et = `Previsión · ${nm}`; valor = p.gastoPrevisto; pie = "Según tus fijos y lo que sueles gastar"; alTocar = () => hojaEstadoCuentas(anio, mes);
+  }
+  const [ent, dec] = partirCifra(valor);
+  const entero = h("span", { text: ent });
+  const agua = s("svg", { viewBox: "0 0 1024 1024", class: "agua", "aria-hidden": "true" });
+  agua.append(s("polyline", { points: "700,300 334,300 540,512 334,724 700,724", fill: "none", "stroke-width": 88, "stroke-linejoin": "miter" }));
+  const pista = h("div", { class: "t-pista", style: frac == null ? { visibility: "hidden" } : null },
+    h("i", { style: { width: Math.min(100, Math.max(0, (frac || 0) * 100)) + "%" } }), marca != null ? h("b", { style: { left: Math.min(99, marca * 100) + "%" } }) : null);
+  const t = h("div", { class: "tarjeta", role: "button", tabindex: "0", "aria-label": `${et}: ${L.euros(valor)}. Toca para ver el detalle.`, onclick: alTocar,
+    onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); alTocar(); } } },
+  agua, h("div", { class: "t-et", text: et }), h("div", { class: "t-cifra" }, entero, h("small", { text: dec })), pista,
+  h("div", { class: "t-pie" }, h("span", { text: pie }), h("span", { class: "marca-t", text: "SIGMA" })));
+  // La cifra «cuenta» hasta su valor la primera vez que abres la app
+  if (!est.animado && !sinMovimiento() && Math.abs(valor) >= 100) {
+    est.animado = true;
+    const inicio = performance.now(), dur = 650;
+    const paso = (ahora) => {
+      const x = Math.min(1, (ahora - inicio) / dur), suave = 1 - Math.pow(1 - x, 3);
+      entero.textContent = partirCifra(Math.round(valor * suave / 100) * 100)[0];
+      if (x < 1) requestAnimationFrame(paso); else entero.textContent = ent;
+    };
+    requestAnimationFrame(paso);
+  }
+  return t;
+}
+function accionesMes(anio, mes) {
+  const b = (txt, contenido, fn) => h("button", { onclick: fn, "aria-label": txt }, h("span", { class: "circ" }, contenido), txt);
+  return h("div", { class: "acciones" },
+    b("Gasto", "−", () => hojaMovimiento(null, { tipo: "gasto" })), b("Ingreso", "+", () => hojaMovimiento(null, { tipo: "ingreso" })),
+    b("Dividir", icono("amigos"), () => hojaCompartido()), b("Informe", "Σ", () => hojaEstadoCuentas(anio, mes)));
+}
+// Cómo se calcula lo disponible (con la doble línea del total)
+function hojaDesglose(dis, anio, mes) {
+  abrirHoja(`Disponible en ${mesMin(mes)}`, (hoja, cerrar) => {
+    const fila = (k, v, cl = "") => dato(k, v, cl);
+    hoja.append(h("p", { class: "texto-largo", text: "Lo que aún puedes gastar sin pasarte del presupuesto, contando lo que ya sabes que va a llegar." }),
+      h("div", { class: "caja" },
+        fila("Presupuesto del mes", L.euros(dis.presupuesto)), fila("Ya gastado", "−" + L.euros(dis.gastado)),
+        dis.pendientes ? fila("Fijos y cuotas por llegar", "−" + L.euros(dis.pendientes)) : null,
+        dis.huchas ? fila("Para tus huchas este mes", "−" + L.euros(dis.huchas)) : null,
+        h("div", { class: "total-sigma" }, h("div", { class: "fila-t" }, h("span", {}, h("span", { class: "s", text: "Σ" }), "Disponible"), h("span", { class: dis.restante < 0 ? "terracota" : "", text: L.euros(dis.restante) })))),
+      dis.detallePendientes.length ? h("p", { class: "sub", style: { marginTop: "10px" }, text: "Por llegar: " + dis.detallePendientes.join(", ") }) : null,
+      dis.dias > 0 && dis.restante > 0 ? h("p", { class: "sub", text: `Entre los ${dis.dias} días que quedan: ${L.euros(dis.porDia)} al día.` }) : null,
+      h("div", { class: "botones dos" }, h("button", { class: "boton", text: "Cambiar presupuesto", onclick: () => { cerrar(); hojaPresupuesto(); } }),
+        h("button", { class: "boton primario", text: "Estado de cuentas", onclick: () => { cerrar(); hojaEstadoCuentas(anio, mes); } })));
+  });
+}
+
+// Avisos discretos del mes: copia, cierre del mes anterior, renovaciones, huchas
+function notasMes() {
+  const r = [];
+  const dias = AJ.ultimaCopia ? Math.floor((Date.now() - AJ.ultimaCopia) / 86400000) : null;
+  if (D.movimientos.length >= 10 && (dias == null || dias >= 30))
+    r.push(["guardar", dias == null ? "Aún no has hecho ninguna copia de seguridad" : `Hace ${dias} días que no haces copia`, "Tus datos solo están en este dispositivo. Toca para guardar una.", hojaExportar]);
+  const t = L.hoy();
+  const [pa, pm] = L.sumarMeses(t.getFullYear(), t.getMonth() + 1, -1);
+  if (!D.cierres.includes(L.claveMes(pa, pm)) && L.movimientosMes(D, pa, pm).length)
+    r.push(["sigma", `Cierra ${mesMin(pm)}`, "Repasa el mes y reparte lo que sobró entre tus metas · 2 minutos", () => hojaCierre(pa, pm)]);
+  for (const x of L.suscripciones(D).renovaciones)
+    r.push(["campana", `${x.f.concepto} se renueva el ${L.fechaES(x.proxima)}`, `${L.euros(x.f.importe)} al año · ¿la sigues usando?`, () => hojaFijo(x.f)]);
+  const clave = L.claveMes(t.getFullYear(), t.getMonth() + 1);
+  for (const o of D.objetivos) if (o.tipo === "hucha" && o.fecha <= clave)
+    r.push(["hucha", `Este mes toca pagar: ${o.nombre}`, `Tienes ${L.euros(L.estadoObjetivo(o).ahorrado)} apartados. Toca cuando lo pagues.`, () => hojaDetalleObjetivo(o)]);
+  return r.map(([ic, t1, t2, fn]) => h("button", { class: "nota-aviso", onclick: fn }, icono(ic), h("span", {}, h("b", { text: t1 }), h("span", { class: "t2", text: t2 }))));
+}
+
+// ─────────── Estado de cuentas mensual (y PDF) ───────────
+function hojaEstadoCuentas(a, m) {
+  abrirHoja("Estado de cuentas", (hoja) => {
+    const cuerpo = h("div");
+    hoja.append(cuerpo);
+    const pintar = () => {
+      const ec = L.estadoCuentas(D, a, m);
+      const flechas = h("div", { class: "nav-mes", style: { justifyContent: "space-between", marginBottom: "6px" } },
+        h("button", { class: "flecha", "aria-label": "Mes anterior", onclick: () => { [a, m] = L.sumarMeses(a, m, -1); pintar(); } }, icono("izq")),
+        h("span", { style: { fontWeight: "600" }, text: nombreMes(a, m) }),
+        h("button", { class: "flecha", "aria-label": "Mes siguiente", onclick: () => { [a, m] = L.sumarMeses(a, m, 1); pintar(); } }, icono("der")));
+      const doc = h("div", { class: "caja", style: { borderRadius: "8px", padding: "18px 16px" } },
+        h("div", { style: { display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px" } },
+          h("div", { style: { display: "flex", gap: "10px", alignItems: "center" } }, logoSigma(32), h("div", {}, h("div", { style: { fontWeight: "600" }, text: "Estado de cuentas" }), h("div", { class: "sub", text: `${nombreMes(a, m)} · del 1 al ${L.diasMes(a, m)}` }))),
+          h("div", { class: "sub", style: { textAlign: "right", fontSize: "11.5px" }, text: `Nº ${ec.numero}` })),
+        h("div", { style: { borderTop: "1.5px solid var(--texto)", margin: "14px 0 4px" } }),
+        ec.saldoInicial != null ? dato("Saldo al inicio", L.euros(ec.saldoInicial)) : null,
+        dato("Ingresos", "+" + L.euros(ec.ingresos)), dato("Gastos", "−" + L.euros(ec.gastos)),
+        h("div", { class: "total-sigma" }, h("div", { class: "fila-t" }, h("span", {}, h("span", { class: "s", text: "Σ" }), ec.saldoFinal != null ? "Saldo al cierre" : "Ahorro del mes"),
+          h("span", { text: ec.saldoFinal != null ? L.euros(ec.saldoFinal) : L.conSigno(ec.ahorro) }))),
+        ec.saldoFinal != null ? h("div", { class: "sub " + (ec.ahorro >= 0 ? "verde" : "terracota"), style: { textAlign: "right", fontWeight: "600" }, text: `Ahorro del mes ${L.conSigno(ec.ahorro)}${ec.tasa != null ? ` · ${ec.tasa} %` : ""}` }) : null,
+        ec.filas.length ? h("div", { style: { marginTop: "16px" } },
+          h("div", { class: "versal", style: { display: "grid", gridTemplateColumns: "1fr 70px 70px 64px", gap: "4px" } }, h("span", { text: "Categoría" }), h("span", { style: { textAlign: "right" }, text: "Previsto" }), h("span", { style: { textAlign: "right" }, text: "Real" }), h("span", { style: { textAlign: "right" }, text: "Dif." })),
+          ec.filas.map((f) => h("div", { style: { display: "grid", gridTemplateColumns: "1fr 70px 70px 64px", gap: "4px", padding: "7px 0", borderTop: "1px solid var(--linea)", fontSize: "13.5px" } },
+            h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, text: f.categoria }),
+            h("span", { class: "num sub", style: { textAlign: "right" }, text: f.previsto ? L.aTexto(f.previsto) : "—" }), h("span", { class: "num", style: { textAlign: "right" }, text: L.aTexto(f.real) }),
+            h("span", { class: "num " + (f.previsto ? (f.diferencia >= 0 ? "verde" : "terracota") : "sub"), style: { textAlign: "right" }, text: f.previsto ? (f.diferencia >= 0 ? "+" : "−") + L.aTexto(Math.abs(f.diferencia)) : "—" })))) : null,
+        h("p", { class: "sub", style: { marginTop: "14px", lineHeight: "1.5" }, text: conclusionEstado(ec) }));
+      cuerpo.replaceChildren(flechas, doc, h("div", { class: "botones dos", style: { marginTop: "14px" } },
+        h("button", { class: "boton primario", onclick: () => imprimirEstado(ec) }, icono("doc"), "Guardar PDF"),
+        h("button", { class: "boton", onclick: () => compartirTexto(textoEstado(ec)) }, icono("compartir"), "Compartir")));
+    };
+    pintar();
+  });
+}
+function conclusionEstado(ec) {
+  if (!ec.movimientos) return "Sin movimientos este mes.";
+  const p = [];
+  if (ec.presupuesto) p.push(ec.gastos <= ec.presupuesto ? "Presupuesto cumplido" : `Presupuesto superado en ${L.euros(ec.gastos - ec.presupuesto)}`);
+  if (ec.topesTotal) p.push(`${ec.topesCumplidos} de ${ec.topesTotal} topes respetados`);
+  p.push(`índice Sigma ${ec.indice.total} (${ec.indice.nivel.toLowerCase()})`);
+  return p.join(" · ") + ".";
+}
+function textoEstado(ec) {
+  return [`Estado de cuentas · ${nombreMes(ec.a, ec.m)}`, `Ingresos: ${L.euros(ec.ingresos)}`, `Gastos: ${L.euros(ec.gastos)}`, `Ahorro: ${L.conSigno(ec.ahorro)}${ec.tasa != null ? ` (${ec.tasa} %)` : ""}`,
+    ...ec.filas.slice(0, 8).map((f) => `· ${f.categoria}: ${L.euros(f.real)}`), conclusionEstado(ec), "— Sigma"].join("\n");
+}
+// Para guardar en PDF se usa la impresión del sistema («Guardar como PDF»), con un diseño propio en estilos.css
+function imprimirEstado(ec) {
+  const inf = $("#informe");
+  const fila = (k, v, cl) => h("tr", { class: cl || null }, h("td", { text: k }), h("td", { class: "n", text: v }));
+  inf.replaceChildren(
+    h("div", { class: "cab-i" }, h("div", {}, h("h1", { text: "Estado de cuentas" }), h("div", { text: `${nombreMes(ec.a, ec.m)} · del 1 al ${L.diasMes(ec.a, ec.m)}` })),
+      h("div", { style: { textAlign: "right" } }, h("b", { text: "Σ Sigma" }), h("div", { text: `Nº ${ec.numero}` }), h("div", { text: `Emitido el ${L.fechaES(L.hoyISO())}` }))),
+    h("table", {}, h("tbody", {}, ec.saldoInicial != null ? fila("Saldo al inicio", L.euros(ec.saldoInicial)) : null,
+      fila("Ingresos", "+" + L.euros(ec.ingresos)), fila("Gastos", "−" + L.euros(ec.gastos)),
+      fila(ec.saldoFinal != null ? "Σ Saldo al cierre" : "Σ Ahorro del mes", ec.saldoFinal != null ? L.euros(ec.saldoFinal) : L.conSigno(ec.ahorro), "tot"))),
+    ec.filas.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Categoría" }), h("th", { class: "n", text: "Previsto" }), h("th", { class: "n", text: "Real" }), h("th", { class: "n", text: "Diferencia" }))),
+      h("tbody", {}, ec.filas.map((f) => h("tr", {}, h("td", { text: f.categoria }), h("td", { class: "n", text: f.previsto ? L.euros(f.previsto) : "—" }), h("td", { class: "n", text: L.euros(f.real) }),
+        h("td", { class: "n", text: f.previsto ? (f.diferencia >= 0 ? "+" : "−") + L.euros(Math.abs(f.diferencia)) : "—" }))))) : null,
+    h("p", { class: "pie-i", text: conclusionEstado(ec) + " Documento generado en tu dispositivo con Sigma; no se ha enviado a ningún sitio." }));
+  window.print();
+}
+
+// ─────────── Índice Sigma ───────────
+function anilloIndice(total, tam = 104) {
+  const r = 42, C = 2 * Math.PI * r;
+  const e = s("svg", { viewBox: "0 0 104 104", class: "anillo", role: "img", "aria-label": `Índice Sigma: ${total} de 100` });
+  e.style.width = tam + "px"; e.style.height = tam + "px";
+  e.append(s("circle", { cx: 52, cy: 52, r, fill: "none", "stroke-width": 9, class: "fondo-a" }),
+    s("circle", { cx: 52, cy: 52, r, fill: "none", "stroke-width": 9, class: "valor-a", "stroke-linecap": "round", "stroke-dasharray": `${(C * total) / 100} ${C}`, transform: "rotate(-90 52 52)" }),
+    s("text", { x: 52, y: 59, "text-anchor": "middle", "font-size": 26, "font-weight": 600, class: "valor-privado" }, String(total)));
+  return e;
+}
+function mesParaIndice() {
+  const t = L.hoy();
+  const [pa, pm] = L.sumarMeses(t.getFullYear(), t.getMonth() + 1, -1);
+  return L.movimientosMes(D, pa, pm).length ? [pa, pm, false] : [t.getFullYear(), t.getMonth() + 1, true];
+}
+function bloqueIndice() {
+  const [a, m, enCurso] = mesParaIndice();
+  const ix = L.indiceSigma(D, a, m);
+  return h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Índice Sigma", h("span", { class: "der", text: enCurso ? `${mesMin(m)}, en curso` : mesMin(m) })),
+    h("button", { class: "caja", style: { width: "100%", textAlign: "left", display: "block" }, onclick: () => hojaIndice(a, m) },
+      h("div", { class: "indice" }, anilloIndice(ix.total), h("div", {},
+        h("div", { style: { fontSize: "20px", fontWeight: "600" }, text: ix.nivel }),
+        h("div", { class: "sub", text: "Tu salud financiera de 0 a 100" }),
+        h("div", { class: "sub", style: { marginTop: "8px", color: "var(--texto)" }, text: `Para subir: ${ix.mejorar.texto}` })))));
+}
+function hojaIndice(a, m) {
+  const ix = L.indiceSigma(D, a, m);
+  abrirHoja(`Índice Sigma · ${mesMin(m)}`, (hoja) => {
+    hoja.append(h("div", { class: "indice", style: { marginBottom: "14px" } }, anilloIndice(ix.total, 96), h("div", {}, h("div", { style: { fontSize: "22px", fontWeight: "600" }, text: ix.nivel }), h("div", { class: "sub", text: "80 o más: excelente · 60: bien · 40: mejorable" }))),
+      h("div", { class: "partes-indice" }, ix.partes.map((x) => h("div", {},
+        h("div", { class: "fila-i" }, h("span", { style: { fontWeight: "600" }, text: x.nombre }), barra(x.puntos / x.max, "var(--acento)"), h("span", { text: `${x.puntos}/${x.max}` })),
+        h("div", { class: "sub", style: { margin: "-2px 0 8px" }, text: x.texto })))),
+      h("p", { class: "texto-largo", text: "Se calcula con lo que ahorras (30 puntos), si cumples el presupuesto (15) y los topes (15), tu colchón para imprevistos (25) y el peso de las cuotas de préstamos (15). Todo se calcula en tu dispositivo." }));
+  });
+}
+
+// ─────────── Regla 50/30/20 ───────────
+function bloque503020() {
+  const [a, m, enCurso] = mesParaIndice();
+  const r = L.regla503020(D, a, m);
+  const b = h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Regla 50/30/20", h("span", { class: "der", text: enCurso ? `${mesMin(m)}, en curso` : mesMin(m) })));
+  if (!r.ingresos) { b.append(h("div", { class: "caja texto-largo", text: "Apunta tus ingresos del mes para comparar tus gastos con la regla clásica: 50 % para lo esencial, 30 % para caprichos y 20 % para ahorrar." })); return b; }
+  const pc = (v) => Math.max(0, Math.min(100, v || 0));
+  b.append(h("div", { class: "caja" },
+    h("div", { class: "reparto", "aria-hidden": "true" }, h("i", { style: { width: pc(r.pct.necesidades) + "%", background: "var(--texto)" } }), h("i", { style: { width: pc(r.pct.deseos) + "%", background: "var(--acento)" } }), h("i", { style: { width: pc(r.pct.ahorro) + "%", background: "var(--positivo)" } })),
+    h("div", { class: "leyenda-r" },
+      h("div", {}, "Esencial", h("b", { text: `${r.pct.necesidades} %` }), h("span", { class: "obj", text: "objetivo 50 %" })),
+      h("div", {}, "Caprichos", h("b", { text: `${r.pct.deseos} %` }), h("span", { class: "obj", text: "objetivo 30 %" })),
+      h("div", {}, "Ahorro", h("b", { class: r.pct.ahorro < 0 ? "terracota" : "", text: `${r.pct.ahorro} %` }), h("span", { class: "obj", text: "objetivo 20 %" }))),
+    h("p", { class: "sub", style: { margin: "10px 0 0" }, text: r.consejo + " La prioridad de cada categoría se cambia en Más → Categorías." })));
+  return b;
+}
+
+// ─────────── Cierre de mes guiado ───────────
+function hojaCierre(a, m) {
+  const clave = L.claveMes(a, m);
+  if (D.resumenVisto !== clave) { D.resumenVisto = clave; guardar(); }
+  abrirHoja(`Cierre de ${mesMin(m)}`, (hoja, cerrar) => {
+    const r = L.resumenMes(D, a, m) || { ingresos: 0, gastos: 0, ahorro: 0 };
+    const ix = L.indiceSigma(D, a, m);
+    hoja.append(h("div", { class: "versal", text: "1 · Cómo fue el mes" }),
+      h("div", { class: "indice", style: { margin: "10px 0 6px" } }, anilloIndice(ix.total, 78), h("div", {},
+        h("div", { class: "etiqueta", text: r.ahorro >= 0 ? "Ahorraste" : "Gastaste de más" }), h("div", { class: "cifra media" + (r.ahorro < 0 ? " terracota" : ""), text: L.euros(Math.abs(r.ahorro)) }))),
+      dato("Ingresos", L.euros(r.ingresos)), dato("Gastos", L.euros(r.gastos)),
+      r.mayor ? dato("Donde más gastaste", `${r.mayor.cat} · ${L.eurosRedondo(r.mayor.importe)}`) : null,
+      r.vsMedia != null ? dato("Respecto a lo habitual", `${r.vsMedia > 0 ? "+" : ""}${r.vsMedia} %`, r.vsMedia > 0 ? "terracota" : "verde") : null);
+    // 2 · fijos manuales que se quedaron sin anotar
+    const sin = L.fijosSinAnotar(D, a, m).filter((f) => f.tipo === "gasto");
+    if (sin.length) {
+      const lista = h("div", { class: "lista" });
+      const pintarSin = () => lista.replaceChildren(...L.fijosSinAnotar(D, a, m).filter((f) => f.tipo === "gasto").map((f) => h("div", { class: "item" },
+        h("span", { class: "medio" }, h("div", { class: "t1", text: f.concepto }), h("div", { class: "t2", text: `${L.euros(f.importe)} · día ${f.dia}` })),
+        h("button", { class: "pastilla", text: "Lo pagué", onclick: async () => { L.anotarFijo(D, f, a, m); await guardar(); pintarSin(); render(); } }),
+        h("button", { class: "pastilla neutra", text: "No", onclick: async () => { L.marcar(f, clave); await guardar(); pintarSin(); } }))));
+      pintarSin();
+      hoja.append(h("div", { class: "versal", style: { marginTop: "20px" }, text: "2 · Fijos sin anotar" }), h("p", { class: "sub", text: "¿Pagaste estos fijos en " + mesMin(m) + "?" }), lista);
+    }
+    // 3 · repartir lo que sobró
+    const sobrante = L.sobranteMes(D, a, m);
+    const entradas = [];
+    const bloqueReparto = h("div");
+    if (sobrante > 0 && D.objetivos.some((o) => !L.estadoObjetivo(o).completado)) {
+      const prop = L.repartoSobrante(D, sobrante);
+      bloqueReparto.append(h("div", { class: "versal", style: { marginTop: "20px" }, text: `${sin.length ? 3 : 2} · Reparte lo que sobró` }),
+        h("p", { class: "sub", text: `Te sobraron ${L.euros(sobrante)}${sobrante !== r.ahorro ? " (lo ahorrado menos lo que ya apartaste ese mes)" : ""}. Esta es una propuesta: cámbiala si quieres.` }),
+        ...D.objetivos.filter((o) => !L.estadoObjetivo(o).completado).map((o) => {
+          const p = prop.reparto.find((x) => x.id === o.id);
+          const inp = entradaImporte(p ? p.importe : 0); inp.placeholder = "0,00";
+          entradas.push([o, inp]);
+          return h("label", { class: "campo fila-parte" }, h("span", { text: o.nombre + (o.tipo === "colchon" ? " (colchón)" : o.tipo === "hucha" ? " (hucha)" : "") }), inp);
+        }));
+    } else if (sobrante > 0) {
+      bloqueReparto.append(h("p", { class: "sub", style: { marginTop: "16px" }, text: `Te sobraron ${L.euros(sobrante)}. Crea un objetivo o un colchón en Metas para darle destino.` }));
+    }
+    hoja.append(bloqueReparto, h("div", { class: "botones", style: { marginTop: "16px" } },
+      h("button", { class: "boton primario", onclick: async () => {
+        let total = 0;
+        for (const [o, inp] of entradas) {
+          const v = inp.value.trim() ? L.aCentimos(inp.value) : 0;
+          if (v == null) { aviso("Revisa los importes"); return; }
+          if (v > 0) { o.aportaciones.push({ id: L.nuevoID(), fecha: L.hoyISO(), importe: v }); total += v; }
+        }
+        if (!D.cierres.includes(clave)) D.cierres.push(clave);
+        await guardar(); cerrar(); render();
+        aviso(total ? `${mesMin(m)[0].toUpperCase() + mesMin(m).slice(1)} cerrado · ${L.euros(total)} a tus metas` : `${mesMin(m)[0].toUpperCase() + mesMin(m).slice(1)} cerrado`);
+      } }, icono("check"), entradas.length ? "Apartar y cerrar el mes" : "Cerrar el mes"),
+      h("button", { class: "boton", text: "Ver el estado de cuentas", onclick: () => { cerrar(); hojaEstadoCuentas(a, m); } })));
+  });
+}
+
+// ─────────── Colchón de emergencia ───────────
+function hojaColchon() {
+  const media = L.actualizarColchon(D) || L.gastoMedioMensual(D);
+  let meses = 3;
+  abrirHoja("Colchón de emergencia", (hoja, cerrar) => {
+    const meta = h("div", { class: "cifra media", text: L.euros(media * meses) });
+    hoja.append(h("p", { class: "texto-largo", text: "Dinero apartado para imprevistos: una avería, una mudanza, un mes sin ingresos. Se calcula con tu gasto medio y se actualiza solo." }),
+      dato("Tu gasto medio al mes", media ? L.euros(media) : "Aún sin datos"), h("label", { class: "campo", style: { marginTop: "14px" } }, h("span", { text: "¿Cuántos meses quieres cubrir?" })),
+      segmento(["3 meses", "6 meses"], 0, (i) => { meses = i ? 6 : 3; meta.textContent = L.euros(media * meses); }),
+      h("div", { class: "etiqueta", text: "Tu meta" }), meta,
+      h("div", { class: "botones" }, h("button", { class: "boton primario", onclick: async () => {
+        D.objetivos.unshift({ id: L.nuevoID(), nombre: "Colchón de emergencia", tipo: "colchon", mesesColchon: meses, meta: media * meses || 100000, creado: L.hoyISO(), aportaciones: [] });
+        await guardar(); cerrar(); render(); aviso("Colchón creado");
+      } }, icono("check"), "Crear colchón")));
+  });
+}
+
+// ─────────── Suscripciones (en la página Fijos) ───────────
+function bloqueSuscripciones() {
+  const sx = L.suscripciones(D);
+  if (!sx.lista.length) return null;
+  return h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Suscripciones", h("span", { class: "der", text: `${sx.lista.length}` })),
+    h("div", { class: "caja estad" },
+      h("div", {}, h("span", { class: "e", text: "Al año" }), h("span", { class: "v", text: L.euros(sx.anual) })),
+      h("div", {}, h("span", { class: "e", text: "De media al mes" }), h("span", { class: "v", text: L.euros(sx.mensual) }))),
+    h("div", { class: "lista" }, sx.lista.map((x) => h("button", { class: "item", onclick: () => hojaFijo(x.f) },
+      h("span", { class: "medio" }, h("div", { class: "t1", text: x.f.concepto }), h("div", { class: "t2", text: (x.f.periodo === "anual" ? `Anual · ${mesMin(+x.f.mes)}` : "Mensual") + (x.proxima ? ` · próximo cargo ${L.fechaES(x.proxima)}` : "") })),
+      h("span", { class: "imp num" }, L.euros(x.anual), h("small", { text: "al año" }))))),
+    h("p", { class: "sub", text: "Te avisaremos en la pestaña Mes antes de cada renovación anual." }));
+}
+
+// ─────────── Cuentas y patrimonio ───────────
+const NOMBRE_TIPO = { banco: "Banco", efectivo: "Efectivo", tarjeta: "Tarjeta", ahorro: "Ahorro" };
+function subCuentas(c) {
+  c.append(volver(), cabeza("Cuentas", null, botonMas("Nueva cuenta", () => hojaCuenta())),
+    h("p", { class: "intro", text: "Banco, efectivo, tarjeta, ahorro: cada uno con su saldo. Con ellas verás tu patrimonio: lo que tienes menos lo que debes." }));
+  if (!D.cuentas.length) {
+    c.append(h("div", { class: "caja texto-largo" }, "Añade tu cuenta principal con lo que tienes hoy. A partir de ahí, cada gasto e ingreso que apuntes la irá actualizando.",
+      h("div", { class: "botones" }, h("button", { class: "boton primario", onclick: () => hojaCuenta() }, icono("plus"), "Añadir mi primera cuenta"))));
+    return;
+  }
+  const p = L.patrimonio(D);
+  const izq = h("div"), der = h("div");
+  c.append(h("div", { class: "columnas" }, izq, der));
+  izq.append(h("div", { class: "bloque" }, h("div", { class: "versal", text: "Patrimonio neto" }), h("div", { class: "cifra" + (p.neto < 0 ? " terracota" : ""), text: L.euros(p.neto) }),
+    h("div", { class: "caja", style: { marginTop: "10px" } }, dato("En tus cuentas", L.euros(p.cuentas)), p.deuda ? dato("Préstamos por pagar", "−" + L.euros(p.deuda)) : null,
+      p.meDeben ? dato("Te deben tus amigos", "+" + L.euros(p.meDeben)) : null, p.debo ? dato("Debes a tus amigos", "−" + L.euros(p.debo)) : null,
+      h("div", { class: "total-sigma" }, h("div", { class: "fila-t" }, h("span", {}, h("span", { class: "s", text: "Σ" }), "Patrimonio"), h("span", { text: L.euros(p.neto) })))),
+    p.apartado ? h("p", { class: "sub", text: `De lo que tienes, ${L.euros(p.apartado)} están apartados para tus metas.` }) : null));
+  const hist = L.historialPatrimonio(D, 12);
+  if (hist.length >= 2) izq.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Evolución" }), lineaPatrimonio(hist)));
+  der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Tus cuentas", h("button", { class: "der enlace", text: "Transferir", onclick: hojaTransferencia })),
+    h("div", { class: "lista" }, p.detalle.map(({ cuenta, saldo }, i) => h("button", { class: "item", onclick: () => hojaCuenta(cuenta) },
+      h("span", { class: "letra", text: cuenta.nombre[0].toUpperCase() }),
+      h("span", { class: "medio" }, h("div", { class: "t1", text: cuenta.nombre }), h("div", { class: "t2", text: NOMBRE_TIPO[cuenta.tipo] + (i === 0 ? " · principal" : "") })),
+      h("span", { class: "imp num" + (saldo < 0 ? " terracota" : ""), text: L.euros(saldo) })))),
+    h("p", { class: "sub", text: "Los gastos e ingresos van a la cuenta principal salvo que elijas otra al apuntarlos." })));
+}
+function lineaPatrimonio(hist) {
+  const W = 340, H = 120, iz = 6, ab = 18, ar = 10;
+  const vals = hist.map((x) => x.neto), min = Math.min(0, ...vals), max = Math.max(...vals, 1);
+  const x = (i) => iz + ((W - iz * 2) * i) / (hist.length - 1), y = (v) => ar + (H - ab - ar) * (1 - (v - min) / (max - min || 1));
+  const pts = hist.map((p, i) => `${x(i).toFixed(1)},${y(p.neto).toFixed(1)}`).join(" ");
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "linea-p", role: "img", "aria-label": "Patrimonio por mes: " + hist.map((p) => `${L.MESES[p.m - 1]} ${L.euros(p.neto)}`).join(", ") });
+  svg.append(s("polygon", { points: `${x(0)},${H - ab} ${pts} ${x(hist.length - 1)},${H - ab}`, class: "a" }), s("polyline", { points: pts, class: "l" }));
+  hist.forEach((p, i) => { svg.append(s("circle", { cx: x(i), cy: y(p.neto), r: i === hist.length - 1 ? 4 : 2.5, class: "p" })); svg.append(s("text", { x: x(i), y: H - 4, "text-anchor": "middle", class: "eje-val", "font-size": 10, fill: "var(--suave)" }, L.MESES[p.m - 1][0])); });
+  return svg;
+}
+function hojaCuenta(cta) {
+  const editando = !!cta;
+  let tipo = cta ? cta.tipo : D.cuentas.length ? "efectivo" : "banco";
+  abrirHoja(editando ? cta.nombre : "Nueva cuenta", (hoja, cerrar) => {
+    const nombre = h("input", { type: "text", value: cta ? cta.nombre : D.cuentas.length ? "" : "Banco", placeholder: "Ej.: Banco, Efectivo, Cuenta ahorro", autocomplete: "off" });
+    const saldo = entradaImporte(editando ? Math.abs(L.saldoCuenta(D, cta.id)) : 0, true);
+    let negativo = editando && L.saldoCuenta(D, cta.id) < 0;
+    hoja.append(campo("Nombre", nombre), h("label", { class: "campo" }, h("span", { text: "Tipo" })),
+      segmento(["Banco", "Efectivo", "Tarjeta", "Ahorro"], L.TIPOS_CUENTA.indexOf(tipo), (i) => (tipo = L.TIPOS_CUENTA[i])),
+      h("label", { class: "campo" }, h("span", { text: editando ? "Saldo actual (ajústalo si no coincide con tu banco)" : "¿Cuánto tienes hoy?" })), saldo,
+      interruptor("El saldo es negativo (en descubierto o tarjeta)", negativo, (v) => (negativo = v)),
+      h("div", { class: "botones" },
+        h("button", { class: "boton primario", onclick: async () => {
+          const n = nombre.value.trim(); if (!n) { aviso("Ponle un nombre"); return; }
+          let v = saldo.value.trim() ? L.aCentimos(saldo.value) : 0; if (v == null) { aviso("Importe no válido"); return; }
+          if (negativo) v = -v;
+          if (editando) { cta.saldoInicial = (cta.saldoInicial || 0) + (v - L.saldoCuenta(D, cta.id)); Object.assign(cta, { nombre: n, tipo }); }
+          else {
+            // el saldo que escribes es el de ahora: se descuenta lo que ya hubiera apuntado hoy en esa cuenta
+            const nueva = { id: L.nuevoID(), nombre: n, tipo, saldoInicial: 0, fechaInicial: L.hoyISO() };
+            D.cuentas.push(nueva); nueva.saldoInicial = v - L.saldoCuenta(D, nueva.id);
+          }
+          await guardar(); cerrar(); render(); aviso(editando ? "Cuenta actualizada" : "Cuenta añadida: " + n);
+        } }, icono("check"), editando ? "Guardar" : "Añadir cuenta"),
+        editando && D.cuentas[0].id !== cta.id ? h("button", { class: "boton", text: "Hacerla la principal", onclick: async () => { D.cuentas = [cta, ...D.cuentas.filter((x) => x.id !== cta.id)]; await guardar(); cerrar(); render(); } }) : null,
+        editando ? h("button", { class: "boton peligro", onclick: async () => {
+          const usos = D.movimientos.filter((m) => m.cuenta === cta.id).length;
+          if (!(await confirmar(`¿Borrar «${cta.nombre}»?${usos ? `\nSus ${usos} movimientos pasarán a la cuenta principal.` : ""}`, "Borrar"))) return;
+          cerrar(); conDeshacer("Cuenta borrada", () => { D.cuentas = D.cuentas.filter((x) => x.id !== cta.id); for (const m of D.movimientos) if (m.cuenta === cta.id) delete m.cuenta; D.transferencias = D.transferencias.filter((t) => t.de !== cta.id && t.a !== cta.id); });
+        } }, icono("borrar"), "Borrar cuenta") : null));
+  });
+}
+function selectorCuenta(actual) {
+  const sel = h("select", { "aria-label": "Cuenta" }, D.cuentas.map((c, i) => h("option", { value: c.id, text: c.nombre + (i === 0 ? " (principal)" : "") })));
+  sel.value = actual && D.cuentas.some((c) => c.id === actual) ? actual : D.cuentas[0].id;
+  return sel;
+}
+function hojaTransferencia() {
+  if (D.cuentas.length < 2) { aviso("Necesitas al menos dos cuentas"); return; }
+  abrirHoja("Transferir entre cuentas", (hoja, cerrar) => {
+    const de = selectorCuenta(D.cuentas[0].id), a = selectorCuenta(D.cuentas[1].id);
+    const importe = entradaImporte(0, true); const fecha = h("input", { type: "date", value: L.hoyISO() });
+    const concepto = h("input", { type: "text", placeholder: "Ej.: Sacar del cajero", autocomplete: "off" });
+    hoja.append(importe, h("div", { class: "dos" }, campo("Desde", de), campo("Hacia", a)), campo("Concepto (opcional)", concepto), campo("Fecha", fecha),
+      h("p", { class: "sub", text: "No cuenta como gasto ni como ingreso: solo mueve dinero de una cuenta a otra." }),
+      h("div", { class: "botones" }, h("button", { class: "boton primario", onclick: async () => {
+        const v = leerImporte(importe, "importe"); if (v == null) return;
+        if (de.value === a.value) { aviso("Elige dos cuentas distintas"); return; }
+        D.transferencias.push({ id: L.nuevoID(), fecha: fecha.value || L.hoyISO(), de: de.value, a: a.value, importe: v, concepto: concepto.value.trim() });
+        await guardar(); cerrar(); render(); aviso("Transferencia apuntada");
+      } }, icono("check"), "Transferir")));
+  });
+}
+
+// ─────────── Etiquetas (#viaje-roma) ───────────
+function subEtiquetas(c) {
+  c.append(volver(), cabeza("Etiquetas"), h("p", { class: "intro", text: "Escribe #algo en el concepto o en la nota de un movimiento (por ejemplo #viaje-roma) y aquí verás cuánto te costó, aunque sean de categorías distintas." }));
+  const r = L.resumenEtiquetas(D);
+  if (!r.length) { c.append(h("div", { class: "caja vacio", text: "Aún no has usado ninguna etiqueta." })); return; }
+  c.append(h("div", { class: "caja", style: { padding: "2px 16px" } }, h("div", { class: "lista" }, r.map((x) => h("button", { class: "item", onclick: () => hojaEtiqueta(x.etiqueta) },
+    h("span", { class: "letra", text: "#" }), h("span", { class: "medio" }, h("div", { class: "t1", text: "#" + x.etiqueta }), h("div", { class: "t2", text: `${x.n} movimientos · ${L.fechaES(x.desde)}${x.hasta !== x.desde ? " – " + L.fechaES(x.hasta) : ""}` })),
+    h("span", { class: "imp num", text: L.euros(x.gastos) }))))));
+}
+function hojaEtiqueta(et) {
+  const lista = D.movimientos.filter((x) => L.etiquetasDe(x).includes(et)).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const total = lista.reduce((t, x) => t + (x.tipo === "gasto" ? x.importe : -x.importe), 0);
+  abrirHoja("#" + et, (hoja, cerrar) => {
+    hoja.append(h("div", { class: "etiqueta", text: "Total gastado" }), h("div", { class: "cifra media", text: L.euros(total) }),
+      h("div", { class: "lista" }, lista.map((m) => h("button", { class: "item", onclick: () => { cerrar(); hojaMovimiento(m); } },
+        h("span", { class: "medio" }, h("div", { class: "t1", text: m.concepto }), h("div", { class: "t2", text: `${L.fechaES(m.fecha)} · ${m.categoria}` })),
+        h("span", { class: "imp num" + (m.tipo === "ingreso" ? " verde" : ""), text: (m.tipo === "ingreso" ? "+" : "−") + L.euros(m.importe) })))));
+  });
+}
+
+// ─────────── Exportar a Excel (CSV) ───────────
+async function exportarExcel() {
+  const nombre = `sigma-movimientos-${L.hoyISO()}.csv`;
+  const archivo = new File([L.exportarCSV(D)], nombre, { type: "text/csv" });
+  try { if (navigator.canShare && navigator.canShare({ files: [archivo] }) && sistema() !== "ordenador") { await navigator.share({ files: [archivo], title: "Movimientos de Sigma" }); return; } }
+  catch (e) { if (e.name === "AbortError") return; }
+  const url = URL.createObjectURL(archivo);
+  const a = h("a", { href: url, download: nombre }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  aviso(`Exportados ${D.movimientos.length} movimientos: ábrelo con Excel`);
+}
+
+// ─────────── Compartir Sigma con un código QR ───────────
+function hojaCompartirApp() {
+  const url = location.origin + location.pathname.replace(/index\.html$/, "");
+  abrirHoja("Compartir Sigma", (hoja) => {
+    const mat = L.codigoQR(url), n = mat.length, q = 4;
+    const svg = s("svg", { viewBox: `0 0 ${n + q * 2} ${n + q * 2}`, class: "qr", role: "img", "aria-label": "Código QR con el enlace de Sigma", "shape-rendering": "crispEdges" });
+    let d = "";
+    mat.forEach((fila, y) => fila.forEach((v, x) => { if (v) d += `M${x + q} ${y + q}h1v1h-1z`; }));
+    svg.append(s("rect", { width: n + q * 2, height: n + q * 2, fill: "#fff" }), s("path", { d, fill: "#141414" }));
+    hoja.append(h("p", { class: "texto-largo", text: "Que tus amigos escaneen este código con la cámara del móvil: se abrirá Sigma y podrán instalarla. Cada uno tendrá sus propios datos, solo en su dispositivo." }),
+      svg, h("p", { class: "sub", style: { textAlign: "center", wordBreak: "break-all" }, text: url }),
+      h("div", { class: "botones dos" }, h("button", { class: "boton primario", onclick: () => compartirTexto(`Te recomiendo Sigma para controlar tus gastos (privada, sin anuncios): ${url}`) }, icono("compartir"), "Enviar enlace"),
+        h("button", { class: "boton", text: "Copiar enlace", onclick: async () => { try { await navigator.clipboard.writeText(url); aviso("Enlace copiado"); } catch { aviso("No se pudo copiar"); } } })));
+  });
+}
+
+// ─────────── Atajos de teclado (ordenador) ───────────
+const ATAJOS = [["N", "Nuevo gasto"], ["I", "Nuevo ingreso"], ["D", "Dividir un gasto con amigos"], ["/", "Buscar movimientos"], ["← →", "Mes (o año) anterior y siguiente"],
+  ["1 … 5", "Ir a Mes, Fijos, Metas, Balance o Más"], ["E", "Estado de cuentas"], ["P", "Ocultar o mostrar las cifras"], ["Esc", "Cerrar la ventana abierta"]];
+function hojaAtajos() {
+  abrirHoja("Atajos de teclado", (hoja) => {
+    hoja.append(h("div", { class: "atajos" }, ATAJOS.map(([k, t]) => [h("kbd", { text: k }), h("span", { text: t })])));
+  });
+}
+document.addEventListener("keydown", (e) => {
+  if (!D || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (document.querySelector(".capa:not([hidden]), .bienvenida") || !$("#bloqueo").hidden) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) return;
+  const k = e.key.toLowerCase();
+  const acciones = {
+    n: () => hojaMovimiento(null, { tipo: "gasto" }), i: () => hojaMovimiento(null, { tipo: "ingreso" }), d: () => hojaCompartido(),
+    e: () => hojaEstadoCuentas(est.anio, est.mes), p: alternarPrivado,
+    "/": () => { if (est.pagina !== "mes" || est.sub) irA("mes"); setTimeout(() => { const b = document.querySelector('input[type=search]'); if (b) { b.focus(); b.scrollIntoView({ block: "center" }); } }, 50); },
+    arrowleft: () => (est.pagina === "anio" && !est.sub ? (est.anioVista--, render()) : est.pagina === "mes" && !est.sub ? cambiarMes(-1) : null),
+    arrowright: () => (est.pagina === "anio" && !est.sub ? (est.anioVista++, render()) : est.pagina === "mes" && !est.sub ? cambiarMes(1) : null),
+    1: () => irA("mes"), 2: () => irA("fijos"), 3: () => irA("metas"), 4: () => irA("anio"), 5: () => irA("mas"),
+  };
+  if (acciones[k]) { e.preventDefault(); acciones[k](); }
+});
+
+// ─────────── Perfil: tu nombre y el saludo ───────────
+function hojaPerfil() {
+  abrirHoja("Perfil", (hoja, cerrar) => {
+    const nombre = h("input", { type: "text", value: AJ.nombre || "", placeholder: "Tu nombre", autocomplete: "given-name", maxlength: "30" });
+    let conSaludo = AJ.saludo !== false;
+    const vista = h("div", { class: "caja", style: { marginTop: "12px" } });
+    const pintarVista = () => {
+      const n = nombre.value.trim();
+      vista.replaceChildren(h("div", { class: "versal", text: "Así te saludará" }),
+        ...(conSaludo ? [["Buenos días", "de 6:00 a 13:59"], ["Buenas tardes", "de 14:00 a 20:59"], ["Buenas noches", "de 21:00 a 5:59"]].map(([sx, hr]) =>
+          h("div", { style: { marginTop: "6px" } }, `${sx}${n ? ", " + n : ""} `, h("span", { class: "sub", text: "· " + hr }))) : [h("div", { class: "sub", style: { marginTop: "6px" }, text: "Sin saludo" })]));
+    };
+    nombre.addEventListener("input", pintarVista);
+    pintarVista();
+    hoja.append(h("p", { class: "texto-largo", text: "Tu nombre solo se usa para saludarte. Se guarda en este dispositivo, como el resto de tus datos." }),
+      campo("Nombre", nombre), interruptor("Saludarme al abrir la app", conSaludo, (v) => { conSaludo = v; pintarVista(); }), vista,
+      h("div", { class: "botones" }, h("button", { class: "boton primario", onclick: () => {
+        AJ.nombre = nombre.value.trim(); AJ.saludo = conSaludo; guardarAjustes(); cerrar(); render(); aviso(AJ.nombre ? `Encantados, ${AJ.nombre}` : "Perfil guardado");
+      } }, icono("check"), "Guardar")));
+  });
+}
+
+// ─────────── Bienvenida (primer uso): nombre, presupuesto, fijos y seguridad ───────────
+function necesitaBienvenida() { return !AJ.bienvenida && D && !D.movimientos.length && !D.fijos.length && !(D.presupuesto > 0); }
+function mostrarBienvenida() {
+  return new Promise((terminar) => {
+    const capa = h("div", { class: "bienvenida", role: "dialog", "aria-modal": "true", "aria-label": "Bienvenida a Sigma" });
+    document.body.append(capa);
+    let paso = 0;
+    const datos = { nombre: AJ.nombre || "", presupuesto: 0, fijos: [], pin: false };
+    const progreso = () => h("div", { class: "progreso" }, [0, 1, 2, 3].map((i) => h("span", { class: i <= paso ? "ok" : "" })));
+    const fin = async () => {
+      AJ.nombre = datos.nombre; AJ.bienvenida = true; guardarAjustes();
+      if (datos.presupuesto > 0) D.presupuesto = datos.presupuesto;
+      const t = L.hoy(), actual = L.claveMes(t.getFullYear(), t.getMonth() + 1);
+      for (const f of datos.fijos)
+        D.fijos.push({ id: L.nuevoID(), concepto: f.concepto, categoria: L.asegurarCategoria(D, f.categoria), importe: f.importe, tipo: f.tipo, dia: f.dia, auto: true, desde: actual, hechos: [] });
+      L.generarFijos(D); // los que ya han pasado este mes se apuntan, para que «te quedan» sea real
+      await guardar(); capa.remove(); render(); terminar();
+      if (datos.pin) setTimeout(hojaActivarPin, 300);
+    };
+    const pie = (txtSig, alSig, txtSaltar = "Ahora no", alSaltar) => h("div", { class: "pie-b" }, h("button", { class: "boton primario", text: txtSig, onclick: alSig }),
+      h("button", { class: "saltar", text: txtSaltar, onclick: alSaltar || (() => { paso++; pintar(); }) }));
+    const pintar = () => {
+      const p = h("div", { class: "paso" });
+      if (paso === 0) {
+        const inp = h("input", { type: "text", class: "grande", value: datos.nombre, placeholder: "Tu nombre", autocomplete: "given-name", maxlength: "30", enterkeyhint: "next" });
+        const sig = () => { datos.nombre = inp.value.trim(); paso++; pintar(); };
+        inp.addEventListener("keydown", (e) => { if (e.key === "Enter") sig(); });
+        p.append(logoSigma(48), progreso(), h("div", { class: "versal", style: { marginTop: "16px" }, text: "Paso 1 de 4 · Bienvenida" }), h("h1", {}, "Encantados.", h("br"), "¿Cómo te llamas?"),
+          h("p", { class: "texto-largo", text: "Lo usaremos solo para saludarte. Se queda en este dispositivo, como el resto de tus datos: Sigma no tiene servidor ni se conecta a internet." }),
+          inp, pie("Continuar", sig, "Prefiero no decirlo", () => { datos.nombre = ""; paso++; pintar(); }));
+        setTimeout(() => inp.focus(), 200);
+      } else if (paso === 1) {
+        const inp = entradaImporte(datos.presupuesto, false, "0,00"); inp.classList.add("grande");
+        const sig = () => { const v = inp.value.trim() ? L.aCentimos(inp.value) : 0; if (v == null) { aviso("Escribe un importe válido"); return; } datos.presupuesto = v; paso++; pintar(); };
+        p.append(logoSigma(48), progreso(), h("div", { class: "versal", style: { marginTop: "16px" }, text: "Paso 2 de 4 · Presupuesto" }),
+          h("h1", { text: datos.nombre ? `${datos.nombre}, ¿cuánto quieres gastar como máximo al mes?` : "¿Cuánto quieres gastar como máximo al mes?" }),
+          h("p", { class: "texto-largo", text: "Contando alquiler, recibos y todo lo demás. Con esta cifra, Sigma te dirá cada día cuánto te queda." }), inp,
+          h("div", { class: "chips", style: { marginTop: "14px" } }, [60000, 80000, 100000, 120000].map((v) => h("button", { class: "chip", text: L.eurosRedondo(v), onclick: () => { inp.value = L.aTexto(v); } }))),
+          pie("Continuar", sig));
+      } else if (paso === 2) {
+        const filas = [["Alquiler", "Casa", 1], ["Nómina", "Ingresos", 1], ["Netflix", "Suscripciones", 15]].map(([c, cat, dia]) => {
+          const imp = entradaImporte(0); imp.placeholder = "0,00";
+          const dd = h("input", { type: "number", inputmode: "numeric", min: "1", max: "31", value: dia, "aria-label": "Día del mes de " + c });
+          return { c, cat, imp, dd, nodo: h("div", { style: { display: "grid", gridTemplateColumns: "1fr 110px 70px", gap: "8px", alignItems: "center", marginBottom: "8px" } }, h("span", { style: { fontWeight: "600" }, text: c }), imp, dd) };
+        });
+        const sig = () => {
+          datos.fijos = [];
+          for (const f of filas) { const v = f.imp.value.trim() ? L.aCentimos(f.imp.value) : 0; const d = parseInt(f.dd.value, 10); if (v > 0 && d >= 1 && d <= 31) datos.fijos.push({ concepto: f.c, categoria: f.cat, importe: v, tipo: f.cat === "Ingresos" ? "ingreso" : "gasto", dia: d }); }
+          paso++; pintar();
+        };
+        p.append(logoSigma(48), progreso(), h("div", { class: "versal", style: { marginTop: "16px" }, text: "Paso 3 de 4 · Lo que se repite" }), h("h1", { text: "¿Tienes pagos o cobros fijos cada mes?" }),
+          h("p", { class: "texto-largo", text: "Escribe el importe de los que tengas (y el día del mes). Se apuntarán solos cada mes. Luego podrás añadir más en la pestaña Fijos." }),
+          h("div", { class: "sub", style: { display: "grid", gridTemplateColumns: "1fr 110px 70px", gap: "8px", margin: "14px 0 6px" } }, h("span", { text: "Concepto" }), h("span", { text: "Importe" }), h("span", { text: "Día" })),
+          ...filas.map((f) => f.nodo), pie("Continuar", sig));
+      } else {
+        p.append(logoSigma(48), progreso(), h("div", { class: "versal", style: { marginTop: "16px" }, text: "Paso 4 de 4 · Seguridad" }), h("h1", { text: "¿Protegemos tus datos con un PIN?" }),
+          h("p", { class: "texto-largo", text: "Con un PIN de 6 cifras, tus datos se guardan cifrados y la app se bloquea si la dejas un minuto. Si lo olvidas, nadie puede recuperarlos." }),
+          h("div", { class: "caja", style: { marginTop: "18px" } }, dato("Nombre", datos.nombre || "—"), dato("Presupuesto", datos.presupuesto ? L.euros(datos.presupuesto) : "Sin presupuesto"), dato("Fijos", datos.fijos.length ? datos.fijos.map((f) => f.concepto).join(", ") : "Ninguno")),
+          pie("Activar PIN y empezar", () => { datos.pin = true; fin(); }, "Empezar sin PIN", fin));
+      }
+      capa.replaceChildren(p);
+      capa.scrollTop = 0;
+    };
+    pintar();
+  });
+}
+
+// ─────────── Más: sección «Tú» y extras ───────────
+function bloqueTu() {
+  return h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Tú" }), h("div", { class: "caja", style: { padding: "2px 16px" } },
+    ajuste("persona", "Perfil", AJ.nombre ? `${AJ.nombre} · ${AJ.saludo === false ? "sin saludo" : "saludo según la hora"}` : "Tu nombre para saludarte", hojaPerfil),
+    ajuste("cuentas", "Cuentas y patrimonio", D.cuentas.length ? `${D.cuentas.length} ${D.cuentas.length === 1 ? "cuenta" : "cuentas"} · patrimonio ${L.euros(L.patrimonio(D).neto)}` : "Banco, efectivo, tarjeta… y lo que tienes en total", () => irA("mas", "cuentas")),
+    ajuste("etiqueta", "Etiquetas", "Cuánto costó un viaje o un evento (#viaje-roma)", () => irA("mas", "etiquetas")),
+    ajuste("qr", "Compartir Sigma", "Con un código QR para tus amigos", hojaCompartirApp),
+    sistema() === "ordenador" ? ajuste("teclado", "Atajos de teclado", "N gasto nuevo · / buscar · ← → cambiar de mes", hojaAtajos) : null));
+}
+function bloqueApariencia() {
+  const modos = ["auto", "claro", "oscuro"];
+  const metal = AJ.metal || "oro";
+  return h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Apariencia" }),
+    segmento(["Automático", "Marfil (claro)", "Noir (oscuro)"], modos.indexOf(AJ.tema), (i) => { AJ.tema = modos[i]; guardarAjustes(); aplicarTema(); render(); }, "Tema"),
+    h("p", { class: "sub", style: { margin: "-4px 0 0" }, text: "«Automático» sigue el modo claro u oscuro del dispositivo. El icono de la app también cambia con el tema." }),
+    h("div", { class: "versal", style: { marginTop: "16px" }, text: "Tono · acabado satinado" }),
+    h("div", { class: "paletas", role: "radiogroup", "aria-label": "Tono metálico" }, METALES.map(([id, nombre, g1, g2, g3]) =>
+      h("button", { type: "button", role: "radio", "aria-checked": String(metal === id), class: "paleta-op" + (metal === id ? " elegida" : ""),
+        onclick: () => { AJ.metal = id; guardarAjustes(); aplicarTema(); render(); } },
+        h("span", { class: "muestra", style: { background: `linear-gradient(135deg, ${g1} 0%, ${g2} 55%, ${g3} 100%)` } }), nombre))));
+}
+
 // ═════════════════════════ Tema ═════════════════════════
 
 const consultaOscuro = window.matchMedia("(prefers-color-scheme: dark)");
@@ -1712,9 +2376,22 @@ function aplicarTema() {
   const oscuro = AJ.tema === "oscuro" || (AJ.tema === "auto" && consultaOscuro.matches);
   const raiz = document.documentElement;
   raiz.dataset.tema = oscuro ? "oscuro" : "claro";
-  if (AJ.paleta && AJ.paleta !== "salvia") raiz.dataset.paleta = AJ.paleta; else delete raiz.dataset.paleta;
-  // la barra del navegador toma el color de fondo de la paleta elegida
-  document.querySelector('meta[name="theme-color"]').setAttribute("content", getComputedStyle(raiz).getPropertyValue("--fondo").trim() || (oscuro ? "#121311" : "#F6F4EF"));
+  delete raiz.dataset.paleta;
+  if (!METALES.some((x) => x[0] === AJ.metal)) AJ.metal = "oro";
+  if (AJ.metal !== "oro") raiz.dataset.metal = AJ.metal; else delete raiz.dataset.metal;
+  aplicarPrivado();
+  // la barra del navegador toma el color de fondo del tema
+  document.querySelector('meta[name="theme-color"]').setAttribute("content", getComputedStyle(raiz).getPropertyValue("--fondo").trim() || (oscuro ? "#0D0D0D" : "#F7F4EE"));
+  // Icono según el tema: el de la pestaña (favicon) y el que usará el iPhone al «Añadir a pantalla de inicio»
+  const ios = document.getElementById("icono-ios");
+  if (ios) ios.setAttribute("href", oscuro ? "iconos/apple-touch-icon.png" : "iconos/apple-touch-icon-claro.png");
+  if (AJ.tema !== "auto") {
+    const fc = document.getElementById("favicon-claro"), fo = document.getElementById("favicon-oscuro");
+    if (fc && fo) { fc.media = oscuro ? "not all" : "all"; fo.media = oscuro ? "all" : "not all"; }
+  } else {
+    const fc = document.getElementById("favicon-claro"), fo = document.getElementById("favicon-oscuro");
+    if (fc && fo) { fc.media = "(prefers-color-scheme: light)"; fo.media = "(prefers-color-scheme: dark)"; }
+  }
 }
 consultaOscuro.addEventListener("change", () => { if (AJ.tema === "auto") { aplicarTema(); render(); } });
 
@@ -1795,7 +2472,8 @@ function mostrarBloqueo() {
     const teclas = (e) => { if (b.hidden) { document.removeEventListener("keydown", teclas); return; } if (/^\d$/.test(e.key)) pulsar(e.key); else if (e.key === "Backspace") { pin = pin.slice(0, -1); pintarPuntos(); } };
     document.addEventListener("keydown", teclas);
     pintarPuntos();
-    b.replaceChildren(h("img", { src: "iconos/icono-192.png", width: "72", height: "72", alt: "" }), h("h2", { text: "Oasis" }), msg, puntos, teclado);
+    const sal = saludo();
+    b.replaceChildren(logoSigma(68), h("h2", { text: sal || "Sigma" }), msg, puntos, teclado);
     b.hidden = false;
   });
 }
@@ -1816,6 +2494,8 @@ document.addEventListener("visibilitychange", async () => {
 
 async function iniciar() {
   try { AJ = Object.assign(AJ, JSON.parse(localStorage.getItem(CLAVE_AJUSTES) || "{}")); } catch { /* ajustes por defecto */ }
+  // Venías de Oasis: las paletas antiguas pasan a un tono metálico parecido
+  if (AJ.paleta) { AJ.metal = AJ.metal && AJ.metal !== "oro" ? AJ.metal : ({ arcilla: "cobre", trigo: "laton", mono: "platino", lavanda: "rosa", bruma: "platino" })[AJ.paleta] || "oro"; delete AJ.paleta; AJ.bienvenida = true; guardarAjustes(); }
   aplicarTema();
   if (AJ.pin && localStorage.getItem(CLAVE_CIFRADO)) await mostrarBloqueo();
   else {
@@ -1825,12 +2505,14 @@ async function iniciar() {
   }
   const nuevos = L.generarFijos(D);
   if (nuevos > 0) { await guardar(); aviso(nuevos === 1 ? "Se ha anotado 1 gasto fijo" : `Se han anotado ${nuevos} gastos fijos`); }
+  if (necesitaBienvenida()) await mostrarBienvenida();
+  else if (!AJ.bienvenida) { AJ.bienvenida = true; guardarAjustes(); }
   render();
-  // Al empezar un mes nuevo: resumen del anterior
+  // Al empezar un mes nuevo: cierre guiado del anterior (una sola vez; luego queda como aviso en Mes)
   const t = L.hoy();
   const [pa, pm] = L.sumarMeses(t.getFullYear(), t.getMonth() + 1, -1);
   if (new URLSearchParams(location.search).toString()) setTimeout(abrirDesdeEnlace, 300);
-  else if (D.resumenVisto !== L.claveMes(pa, pm) && L.resumenMes(D, pa, pm)) setTimeout(() => hojaResumen(pa, pm, true), 600);
+  else if (D.resumenVisto !== L.claveMes(pa, pm) && !D.cierres.includes(L.claveMes(pa, pm)) && L.resumenMes(D, pa, pm)) setTimeout(() => hojaCierre(pa, pm), 900);
   registrarServiceWorker();
 }
 

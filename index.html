@@ -9,16 +9,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Oasis">
+<meta name="apple-mobile-web-app-title" content="Sigma">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#F6F4EF">
+<meta name="theme-color" content="#F7F4EE">
 <meta name="format-detection" content="telephone=no">
-<meta name="description" content="Oasis: control de gastos mensual, privado, sin conexión y sin anuncios.">
-<title>Oasis</title>
+<meta name="description" content="Sigma: control de gastos mensual, privado, sin conexión y sin anuncios.">
+<title>Sigma</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="iconos/icono-192.png">
-<link rel="preload" href="fuentes/manrope.woff" as="font" type="font/woff" crossorigin>
+<!-- El icono cambia con el tema: la app lo ajusta al abrirse (claro: Σ negra sobre marfil · oscuro: Σ ocre sobre negro) -->
+<link rel="apple-touch-icon" id="icono-ios" href="iconos/apple-touch-icon-claro.png">
+<link rel="icon" type="image/svg+xml" href="iconos/icono-claro.svg" media="(prefers-color-scheme: light)" id="favicon-claro">
+<link rel="icon" type="image/svg+xml" href="iconos/icono.svg" media="(prefers-color-scheme: dark)" id="favicon-oscuro">
+<link rel="preload" href="fuentes/intertight.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="estilos.css">
 <script src="logica.js" defer></script>
 <script src="app.js" defer></script>
@@ -31,6 +33,7 @@
   <div id="capa-hoja" class="capa" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <div id="bloqueo" class="bloqueo" hidden></div>
+  <div id="informe" aria-hidden="true"></div>
   <noscript><p class="sin-js">Esta app necesita JavaScript activado.</p></noscript>
 </body>
 </html>
