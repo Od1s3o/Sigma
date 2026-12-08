@@ -296,6 +296,9 @@ input.importe { font-size: 44px; height: 76px; font-weight: 600; text-align: cen
 .teclado button { width: 76px; height: 76px; border-radius: 50%; border: 0; background: none; font-size: 30px; font-weight: 400; }
 .teclado button.sin { background: none; box-shadow: none; }
 .teclado button.borrar { background: none; box-shadow: none; font-size: 15px; font-weight: 700; }
+.teclado button.ok { color: var(--acento); }
+.entrar-clave { display: grid; gap: 10px; width: min(320px, 100%); }
+.bloqueo .logo { margin-bottom: 14px; }
 
 /* Gráficos */
 .grafico { width: 100%; height: auto; display: block; }

@@ -94,10 +94,12 @@ const mesMin = (m) => L.MESES[m - 1].toLowerCase();
 
 // ═════════════════════════ Guardado (con cifrado opcional) ═════════════════════════
 // Sin PIN: los datos se guardan tal cual en este dispositivo.
-// Con PIN: se cifran con AES-256-GCM y una clave sacada del PIN (PBKDF2, 310.000 vueltas).
+// Con PIN: se cifran con AES-256-GCM y una clave sacada del PIN (PBKDF2-SHA-256, 600.000 vueltas).
+// Cada clave tiene su «sal» aleatoria de 16 bytes y CADA cifrado usa un IV aleatorio nuevo de 12 bytes.
 
 const CLAVE_DATOS = "cg.datos", CLAVE_CIFRADO = "cg.cifrado", CLAVE_AJUSTES = "cg.ajustes";
-let claveCripto = null, salCripto = null;
+const ITER = 600000; // vueltas de PBKDF2 (recomendación OWASP para SHA-256)
+let claveCripto = null, salCripto = null, iterCripto = ITER;
 const cod = new TextEncoder(), decod = new TextDecoder();
 function aB64(buf) {
   const b = new Uint8Array(buf); let r = "";
@@ -105,20 +107,21 @@ function aB64(buf) {
   return btoa(r);
 }
 const deB64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
-async function derivarClave(secreto, sal) {
+const salNueva = () => crypto.getRandomValues(new Uint8Array(16));
+async function derivarClave(secreto, sal, iteraciones = ITER) {
   const base = await crypto.subtle.importKey("raw", cod.encode(secreto), "PBKDF2", false, ["deriveKey"]);
-  return crypto.subtle.deriveKey({ name: "PBKDF2", salt: sal, iterations: 310000, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt: sal, iterations: iteraciones, hash: "SHA-256" }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
-async function cifrar(obj, clave, sal) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
+async function cifrar(obj, clave, sal, iteraciones = ITER) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)); // nuevo en cada cifrado: repetir un IV con la misma clave rompe AES-GCM
   const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, clave, cod.encode(JSON.stringify(obj)));
-  return { v: 1, sal: aB64(sal), iv: aB64(iv), datos: aB64(ct) };
+  return { v: 2, it: iteraciones, sal: aB64(sal), iv: aB64(iv), datos: aB64(ct) };
 }
 async function descifrar(paquete, secreto) {
-  const sal = deB64(paquete.sal);
-  const clave = await derivarClave(secreto, sal);
+  const sal = deB64(paquete.sal), it = paquete.it || 310000; // sin «it»: copia de Oasis (310.000 vueltas)
+  const clave = await derivarClave(secreto, sal, it);
   const plano = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deB64(paquete.iv) }, clave, deB64(paquete.datos));
-  return { obj: JSON.parse(decod.decode(plano)), clave, sal };
+  return { obj: JSON.parse(decod.decode(plano)), clave, sal, it };
 }
 
 let colaGuardado = Promise.resolve();
@@ -127,7 +130,7 @@ function guardar() {
   colaGuardado = colaGuardado.then(async () => {
     try {
       if (AJ.pin && claveCripto) {
-        localStorage.setItem(CLAVE_CIFRADO, JSON.stringify(await cifrar(copia, claveCripto, salCripto)));
+        localStorage.setItem(CLAVE_CIFRADO, JSON.stringify(await cifrar(copia, claveCripto, salCripto, iterCripto)));
         localStorage.removeItem(CLAVE_DATOS);
       } else localStorage.setItem(CLAVE_DATOS, JSON.stringify(copia));
     } catch (e) { aviso("No se pudo guardar: " + e.message); }
@@ -1082,9 +1085,10 @@ function paginaMas(c) {
   der.append(bloqueApariencia());
 
   der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Seguridad" }), h("div", { class: "caja" },
-    interruptor("Bloquear con un PIN", AJ.pin, (v) => (v ? hojaActivarPin() : hojaDesactivarPin())),
-    h("p", { class: "sub", style: { margin: "4px 0 0" }, text: AJ.pin ? "Tus datos están cifrados con tu PIN. La app se bloquea si la dejas más de 1 minuto." : "Pide un PIN de 6 cifras y guarda tus datos cifrados." }),
-    AJ.pin ? h("button", { class: "enlace", text: "Cambiar el PIN", onclick: hojaCambiarPin }) : null)));
+    interruptor("Bloquear con PIN o contraseña", AJ.pin, (v) => (v ? hojaActivarPin() : hojaDesactivarPin())),
+    h("p", { class: "sub", style: { margin: "4px 0 0" }, text: AJ.pin ? `Tus datos están cifrados con tu ${nombreClave()}. La app se bloquea si la dejas más de 1 minuto.` : "Pide un PIN o una contraseña y guarda tus datos cifrados." }),
+    AJ.pin ? h("div", { style: { display: "flex", gap: "18px", flexWrap: "wrap" } }, h("button", { class: "enlace", text: `Cambiar el ${nombreClave()}`, onclick: hojaCambiarPin }),
+      h("button", { class: "enlace", text: "Bloquear ahora", onclick: bloquearAhora })) : null)));
 
   der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Progreso" }), h("div", { class: "caja" },
     interruptor("Mostrar logros", !!D.opciones.logros, async (v) => { D.opciones.logros = v; await guardar(); render(); }),
@@ -1628,6 +1632,7 @@ function hojaImportar() {
       input.onchange = async () => {
         const f = input.files[0]; if (!f) return;
         try {
+          if (f.size > L.MAX_ARCHIVO) throw new Error(`El archivo ocupa más de ${L.MAX_ARCHIVO / 1048576} MB. Descarga un periodo más corto desde tu banco.`);
           let filas;
           if (/\.xlsx$/i.test(f.name)) filas = await L.leerXLSX(await f.arrayBuffer());
           else if (/\.xls$/i.test(f.name)) throw new Error("Los .xls antiguos no se pueden leer: descárgalo como .xlsx o CSV");
@@ -1714,12 +1719,12 @@ function hojaExportar() {
     const clave = h("input", { type: "password", placeholder: "Contraseña (recomendada)", autocomplete: "new-password" });
     hoja.append(h("p", { class: "texto-largo" }, "Guarda un archivo con todos tus datos. Sirve como copia de seguridad y para ", h("b", { text: "pasarlos a otro dispositivo" }),
       ": guárdalo en iCloud Drive, OneDrive o Google Drive y ábrelo en el otro con «Abrir una copia»."));
-    if (AJ.pin) hoja.append(h("p", { class: "pastilla", text: "Se cifrará con tu PIN" }));
+    if (AJ.pin) hoja.append(h("p", { class: "pastilla", text: AJ.tipoClave === "contrasena" ? "Se cifrará con tu contraseña" : "Se cifrará con tu PIN" }));
     else hoja.append(campo("Protegerla con contraseña", clave), h("p", { class: "sub", text: "Si la dejas vacía, cualquiera que tenga el archivo podrá leerlo. La necesitarás para abrir la copia." }));
     hoja.append(h("div", { class: "botones" }, h("button", { class: "boton primario", onclick: async () => {
       const contenido = { app: "control-gastos", version: 2, fecha: new Date().toISOString() };
-      if (AJ.pin && claveCripto) contenido.cifrado = await cifrar(D, claveCripto, salCripto);
-      else if (clave.value) { const sal = crypto.getRandomValues(new Uint8Array(16)); contenido.cifrado = await cifrar(D, await derivarClave(clave.value, sal), sal); }
+      if (AJ.pin && claveCripto) contenido.cifrado = await cifrar(D, claveCripto, salCripto, iterCripto);
+      else if (clave.value) { const sal = salNueva(); contenido.cifrado = await cifrar(D, await derivarClave(clave.value, sal), sal); }
       else contenido.datos = D;
       const nombre = `sigma-copia-${L.hoyISO()}.json`;
       AJ.ultimaCopia = Date.now(); guardarAjustes();
@@ -1740,6 +1745,7 @@ function hojaAbrirCopia() {
   const input = h("input", { type: "file", accept: ".json,application/json" });
   input.onchange = async () => {
     const f = input.files[0]; if (!f) return;
+    if (f.size > 50 * 1024 * 1024) { aviso("Ese archivo es demasiado grande para ser una copia de Sigma"); return; }
     let obj;
     try { obj = JSON.parse(await f.text()); } catch { aviso("Ese archivo no es una copia válida"); return; }
     // Acepta copias de esta app (con o sin cifrar) y el gastos.json del programa de Windows
@@ -1891,6 +1897,8 @@ function notasMes() {
 }
 
 // ─────────── Estado de cuentas mensual (y PDF) ───────────
+const limpiarInforme = () => $("#informe").replaceChildren();
+window.addEventListener("afterprint", limpiarInforme);
 function hojaEstadoCuentas(a, m) {
   abrirHoja("Estado de cuentas", (hoja) => {
     const cuerpo = h("div");
@@ -1923,7 +1931,7 @@ function hojaEstadoCuentas(a, m) {
         h("button", { class: "boton", onclick: () => compartirTexto(textoEstado(ec)) }, icono("compartir"), "Compartir")));
     };
     pintar();
-  });
+  }, limpiarInforme);
 }
 function conclusionEstado(ec) {
   if (!ec.movimientos) return "Sin movimientos este mes.";
@@ -2336,9 +2344,9 @@ function mostrarBienvenida() {
           ...filas.map((f) => f.nodo), pie("Continuar", sig));
       } else {
         p.append(logoSigma(48), progreso(), h("div", { class: "versal", style: { marginTop: "16px" }, text: "Paso 4 de 4 · Seguridad" }), h("h1", { text: "¿Protegemos tus datos con un PIN?" }),
-          h("p", { class: "texto-largo", text: "Con un PIN de 6 cifras, tus datos se guardan cifrados y la app se bloquea si la dejas un minuto. Si lo olvidas, nadie puede recuperarlos." }),
+          h("p", { class: "texto-largo", text: "Con un PIN (de 6 a 12 cifras) o una contraseña, tus datos se guardan cifrados y la app se bloquea si la dejas un minuto. Si lo olvidas, nadie puede recuperarlos." }),
           h("div", { class: "caja", style: { marginTop: "18px" } }, dato("Nombre", datos.nombre || "—"), dato("Presupuesto", datos.presupuesto ? L.euros(datos.presupuesto) : "Sin presupuesto"), dato("Fijos", datos.fijos.length ? datos.fijos.map((f) => f.concepto).join(", ") : "Ninguno")),
-          pie("Activar PIN y empezar", () => { datos.pin = true; fin(); }, "Empezar sin PIN", fin));
+          pie("Elegir PIN y empezar", () => { datos.pin = true; fin(); }, "Empezar sin PIN", fin));
       }
       capa.replaceChildren(p);
       capa.scrollTop = 0;
@@ -2397,95 +2405,179 @@ consultaOscuro.addEventListener("change", () => { if (AJ.tema === "auto") { apli
 
 // ═════════════════════════ PIN ═════════════════════════
 
-const pinValido = (p) => /^\d{6}$/.test(p);
-const entradaPin = (ph) => h("input", { type: "password", inputmode: "numeric", pattern: "[0-9]*", maxlength: "6", autocomplete: "off", placeholder: ph, style: { letterSpacing: ".4em", textAlign: "center", fontSize: "22px" } });
+// PIN de 6 a 12 cifras, o contraseña de 8 o más caracteres.
+// Por qué no 4 cifras: si alguien copiara «cg.cifrado» podría probar las 10.000 combinaciones en su ordenador
+// sin pasar por la app. Cada cifra más multiplica por 10 el trabajo; una contraseña larga es lo más seguro.
+const nombreClave = (tipo = AJ.tipoClave) => (tipo === "contrasena" ? "contraseña" : "PIN");
+function errorClave(p, tipo) {
+  if (tipo === "contrasena") return p.length < 8 ? "La contraseña debe tener al menos 8 caracteres" : p.length > 128 ? "La contraseña es demasiado larga" : null;
+  return /^\d{6,12}$/.test(p) ? null : "El PIN debe tener entre 6 y 12 cifras";
+}
+const entradaPin = (ph, tipo = AJ.tipoClave) => h("input", tipo === "contrasena"
+  ? { type: "password", autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: ph, maxlength: "128" }
+  : { type: "password", inputmode: "numeric", pattern: "[0-9]*", maxlength: "12", autocomplete: "off", placeholder: ph, style: { letterSpacing: ".3em", textAlign: "center", fontSize: "22px" } });
+// Elegir tipo y escribir la clave dos veces (para activar y para cambiar)
+function camposNuevaClave(hoja) {
+  let tipo = AJ.tipoClave === "contrasena" ? "contrasena" : "pin";
+  const caja = h("div");
+  const ayuda = h("p", { class: "sub" });
+  let p1, p2;
+  const pintar = () => {
+    p1 = entradaPin(tipo === "pin" ? "De 6 a 12 cifras" : "8 caracteres o más", tipo); p2 = entradaPin("Repítelo", tipo);
+    ayuda.textContent = tipo === "pin" ? "Cuantas más cifras, más seguro: con 8 o más es mucho más difícil de adivinar que con 6." : "Lo más seguro: por ejemplo, tres o cuatro palabras que solo tú relaciones.";
+    caja.replaceChildren(campo(tipo === "pin" ? "Nuevo PIN" : "Nueva contraseña", p1), campo("Repítelo", p2), ayuda);
+  };
+  pintar();
+  hoja.append(segmento(["PIN numérico", "Contraseña"], tipo === "pin" ? 0 : 1, (i) => { tipo = i ? "contrasena" : "pin"; pintar(); }, "Tipo de clave"), caja);
+  return { leer: () => {
+    const err = errorClave(p1.value, tipo);
+    if (err) { aviso(err); p1.focus(); return null; }
+    if (p1.value !== p2.value) { aviso("No coinciden"); p2.focus(); return null; }
+    return { clave: p1.value, tipo };
+  }, enfocar: () => p1.focus() };
+}
+async function ponerClave({ clave, tipo }) {
+  salCripto = salNueva(); iterCripto = ITER;
+  claveCripto = await derivarClave(clave, salCripto);
+  AJ.pin = true; AJ.tipoClave = tipo; guardarAjustes();
+  await guardar(); // al guardar cifrado se BORRA la copia sin cifrar (cg.datos)
+  localStorage.removeItem(CLAVE_DATOS);
+}
 function hojaActivarPin() {
-  abrirHoja("Activar PIN", (hoja, cerrar) => {
-    const p1 = entradaPin("6 cifras"), p2 = entradaPin("Repítelo");
-    hoja.append(h("p", { class: "texto-largo" }, "Elige un PIN de 6 cifras: tus datos se cifrarán con él. ", h("b", { text: "Si lo olvidas, nadie podrá recuperar los datos" }), ", así que guarda antes una copia si quieres."),
-      campo("Nuevo PIN", p1), campo("Repítelo", p2),
-      h("div", { class: "botones" }, h("button", { class: "boton primario", text: "Activar", onclick: async () => {
-        if (!pinValido(p1.value)) { aviso("El PIN debe tener 6 cifras"); return; }
-        if (p1.value !== p2.value) { aviso("Los PIN no coinciden"); return; }
-        salCripto = crypto.getRandomValues(new Uint8Array(16));
-        claveCripto = await derivarClave(p1.value, salCripto);
-        AJ.pin = true; guardarAjustes(); await guardar();
-        cerrar(); aviso("PIN activado: tus datos están cifrados"); render();
-      } })));
-    setTimeout(() => p1.focus(), 250);
+  abrirHoja("Proteger con PIN o contraseña", (hoja, cerrar) => {
+    hoja.append(h("p", { class: "texto-largo" }, "Tus datos se cifrarán con la clave que elijas. ", h("b", { text: "Si la olvidas, nadie podrá recuperar los datos" }), ", así que guarda antes una copia si quieres."));
+    const nc = camposNuevaClave(hoja);
+    hoja.append(h("div", { class: "botones" }, h("button", { class: "boton primario", text: "Activar", onclick: async () => {
+      const r = nc.leer(); if (!r) return;
+      await ponerClave(r);
+      cerrar(); aviso(`${nombreClave()[0].toUpperCase() + nombreClave().slice(1)} activado: tus datos están cifrados`); render();
+    } })));
+    setTimeout(nc.enfocar, 250);
   }, render);
 }
+async function comprobarClaveActual(valor) {
+  try { await descifrar(JSON.parse(localStorage.getItem(CLAVE_CIFRADO)), valor); return true; } catch { return false; }
+}
 function hojaDesactivarPin() {
-  abrirHoja("Quitar el PIN", (hoja, cerrar) => {
-    const p = entradaPin("PIN actual");
-    hoja.append(h("p", { class: "texto-largo", text: "Escribe tu PIN actual. Los datos dejarán de estar cifrados." }), campo("PIN actual", p),
-      h("div", { class: "botones" }, h("button", { class: "boton peligro", text: "Quitar el PIN", onclick: async () => {
-        try { await descifrar(JSON.parse(localStorage.getItem(CLAVE_CIFRADO)), p.value); } catch { aviso("PIN incorrecto"); return; }
+  abrirHoja(`Quitar el ${nombreClave()}`, (hoja, cerrar) => {
+    const p = entradaPin(`${nombreClave()} actual`);
+    hoja.append(h("p", { class: "texto-largo", text: `Escribe tu ${nombreClave()} actual. Los datos dejarán de estar cifrados.` }), campo(`${nombreClave()} actual`, p),
+      h("div", { class: "botones" }, h("button", { class: "boton peligro", text: `Quitar el ${nombreClave()}`, onclick: async () => {
+        if (!(await comprobarClaveActual(p.value))) { aviso("No es correcto"); return; }
         AJ.pin = false; claveCripto = salCripto = null; guardarAjustes();
         await guardar(); localStorage.removeItem(CLAVE_CIFRADO);
-        cerrar(); aviso("PIN quitado"); render();
+        cerrar(); aviso("Cifrado quitado"); render();
       } })));
     setTimeout(() => p.focus(), 250);
   }, render);
 }
 function hojaCambiarPin() {
-  abrirHoja("Cambiar el PIN", (hoja, cerrar) => {
-    const a = entradaPin("PIN actual"), n1 = entradaPin("Nuevo PIN"), n2 = entradaPin("Repite el nuevo");
-    hoja.append(campo("PIN actual", a), campo("Nuevo PIN", n1), campo("Repite el nuevo", n2),
-      h("div", { class: "botones" }, h("button", { class: "boton primario", text: "Cambiar", onclick: async () => {
-        try { await descifrar(JSON.parse(localStorage.getItem(CLAVE_CIFRADO)), a.value); } catch { aviso("El PIN actual no es correcto"); return; }
-        if (!pinValido(n1.value)) { aviso("El nuevo PIN debe tener 6 cifras"); return; }
-        if (n1.value !== n2.value) { aviso("Los PIN nuevos no coinciden"); return; }
-        salCripto = crypto.getRandomValues(new Uint8Array(16));
-        claveCripto = await derivarClave(n1.value, salCripto);
-        await guardar(); cerrar(); aviso("PIN cambiado");
-      } })));
+  abrirHoja(`Cambiar el ${nombreClave()}`, (hoja, cerrar) => {
+    const a = entradaPin(`${nombreClave()} actual`);
+    hoja.append(campo(`${nombreClave()} actual`, a));
+    const nc = camposNuevaClave(hoja);
+    hoja.append(h("div", { class: "botones" }, h("button", { class: "boton primario", text: "Cambiar", onclick: async () => {
+      if (!(await comprobarClaveActual(a.value))) { aviso("La clave actual no es correcta"); return; }
+      const r = nc.leer(); if (!r) return;
+      await ponerClave(r); // sal nueva y clave nueva
+      cerrar(); aviso("Clave cambiada"); render();
+    } })));
   });
 }
-let fallosPin = 0, esperaHasta = 0;
+// Intentos fallidos: se guardan en el dispositivo para que recargar la página no los reinicie.
+// Los 4 primeros no tienen espera; desde el 5.º: 30 s, 1 min, 2 min, 4 min… hasta 1 hora.
+const CLAVE_INTENTOS = "cg.intentos";
+const leerIntentos = () => { try { return JSON.parse(localStorage.getItem(CLAVE_INTENTOS)) || { f: 0, hasta: 0 }; } catch { return { f: 0, hasta: 0 }; } };
+function anotarFallo() {
+  const x = leerIntentos(); x.f++;
+  if (x.f >= 5) x.hasta = Date.now() + Math.min(3600, 30 * 2 ** (x.f - 5)) * 1000;
+  localStorage.setItem(CLAVE_INTENTOS, JSON.stringify(x));
+  return x;
+}
+const textoEspera = (ms) => { const sg = Math.ceil(ms / 1000); return sg < 60 ? `${sg} s` : `${Math.ceil(sg / 60)} min`; };
+
 function mostrarBloqueo() {
   return new Promise((resolver) => {
     const b = $("#bloqueo");
-    let pin = "";
+    const esContrasena = AJ.tipoClave === "contrasena";
+    let pin = "", ocupado = false;
     const puntos = h("div", { class: "puntos-pin", "aria-hidden": "true" });
-    const msg = h("p", { text: "Introduce tu PIN", "aria-live": "polite" });
-    const pintarPuntos = () => puntos.replaceChildren(...Array.from({ length: 6 }, (_, i) => h("i", { class: i < pin.length ? "lleno" : "" })));
-    const probar = async () => {
-      if (Date.now() < esperaHasta) { msg.textContent = `Espera ${Math.ceil((esperaHasta - Date.now()) / 1000)} s`; pin = ""; pintarPuntos(); return; }
-      msg.textContent = "Comprobando…";
+    const msg = h("p", { text: esContrasena ? "Escribe tu contraseña" : "Introduce tu PIN", "aria-live": "polite" });
+    const pintarPuntos = () => puntos.replaceChildren(...Array.from({ length: Math.max(6, pin.length) }, (_, i) => h("i", { class: i < pin.length ? "lleno" : "" })));
+    let reloj = null;
+    const esperar = () => {
+      const x = leerIntentos(), falta = x.hasta - Date.now();
+      if (falta <= 0) { msg.textContent = esContrasena ? "Escribe tu contraseña" : "Introduce tu PIN"; return false; }
+      msg.textContent = `Demasiados intentos. Espera ${textoEspera(falta)}`;
+      clearTimeout(reloj); reloj = setTimeout(esperar, 1000);
+      return true;
+    };
+    const probar = async (valor) => {
+      if (ocupado || !valor) return;
+      if (esperar()) { pin = ""; pintarPuntos(); return; }
+      ocupado = true; msg.textContent = "Comprobando…";
       try {
-        const r = await descifrar(JSON.parse(localStorage.getItem(CLAVE_CIFRADO)), pin);
-        D = L.normalizar(r.obj); claveCripto = r.clave; salCripto = r.sal; fallosPin = 0;
+        const paquete = JSON.parse(localStorage.getItem(CLAVE_CIFRADO));
+        const r = await descifrar(paquete, valor);
+        D = L.normalizar(r.obj); claveCripto = r.clave; salCripto = r.sal; iterCripto = r.it;
+        localStorage.removeItem(CLAVE_INTENTOS);
+        localStorage.removeItem(CLAVE_DATOS); // por si quedara una copia sin cifrar de antes
+        if (r.it < ITER) { salCripto = salNueva(); iterCripto = ITER; claveCripto = await derivarClave(valor, salCripto); await guardar(); } // venías de Oasis: se refuerza
+        clearTimeout(reloj); document.removeEventListener("keydown", teclas);
         b.hidden = true; b.replaceChildren(); resolver();
       } catch {
-        fallosPin++;
-        if (fallosPin >= 5) { esperaHasta = Date.now() + 30000; fallosPin = 0; }
-        msg.textContent = Date.now() < esperaHasta ? "Demasiados intentos. Espera 30 s" : "PIN incorrecto";
+        const x = anotarFallo();
+        if (!esperar()) msg.textContent = x.f >= 3 ? `Clave incorrecta (${x.f} intentos)` : "Clave incorrecta";
         puntos.classList.remove("error"); void puntos.offsetWidth; puntos.classList.add("error");
-        pin = ""; pintarPuntos();
+        pin = ""; pintarPuntos(); if (campoTexto) campoTexto.value = "";
       }
+      ocupado = false;
     };
-    const pulsar = (t) => { if (pin.length < 6) { pin += t; pintarPuntos(); if (pin.length === 6) probar(); } };
+    const pulsar = (t) => { if (pin.length < 12) { pin += t; pintarPuntos(); } };
     const tecla = (t) => h("button", { type: "button", text: t, "aria-label": t, onclick: () => pulsar(t) });
-    const teclado = h("div", { class: "teclado" }, ..."123456789".split("").map(tecla), h("button", { class: "sin", "aria-hidden": "true", tabindex: "-1" }), tecla("0"),
-      h("button", { class: "borrar", text: "Borrar", onclick: () => { pin = pin.slice(0, -1); pintarPuntos(); } }));
-    const teclas = (e) => { if (b.hidden) { document.removeEventListener("keydown", teclas); return; } if (/^\d$/.test(e.key)) pulsar(e.key); else if (e.key === "Backspace") { pin = pin.slice(0, -1); pintarPuntos(); } };
+    const teclado = h("div", { class: "teclado" }, ..."123456789".split("").map(tecla),
+      h("button", { class: "borrar", text: "Borrar", onclick: () => { pin = pin.slice(0, -1); pintarPuntos(); } }), tecla("0"),
+      h("button", { class: "borrar ok", text: "Entrar", "aria-label": "Entrar", onclick: () => probar(pin) }));
+    let campoTexto = null;
+    const teclas = (e) => {
+      if (b.hidden) { document.removeEventListener("keydown", teclas); return; }
+      if (esContrasena) return;
+      if (/^\d$/.test(e.key)) pulsar(e.key); else if (e.key === "Backspace") { pin = pin.slice(0, -1); pintarPuntos(); } else if (e.key === "Enter") probar(pin);
+    };
     document.addEventListener("keydown", teclas);
-    pintarPuntos();
     const sal = saludo();
-    b.replaceChildren(logoSigma(68), h("h2", { text: sal || "Sigma" }), msg, puntos, teclado);
+    if (esContrasena) {
+      campoTexto = entradaPin("Contraseña", "contrasena");
+      campoTexto.addEventListener("keydown", (e) => { if (e.key === "Enter") probar(campoTexto.value); });
+      b.replaceChildren(logoSigma(68), h("h2", { text: sal || "Sigma" }), msg,
+        h("div", { class: "entrar-clave" }, campoTexto, h("button", { class: "boton primario", text: "Entrar", onclick: () => probar(campoTexto.value) })));
+      setTimeout(() => campoTexto.focus(), 200);
+    } else {
+      pintarPuntos();
+      b.replaceChildren(logoSigma(68), h("h2", { text: sal || "Sigma" }), msg, puntos, teclado);
+    }
     b.hidden = false;
+    esperar();
   });
+}
+
+// Bloquear: se borran de la memoria los datos, la clave y todo lo que haya en pantalla
+async function bloquearAhora() {
+  if (!AJ.pin || !D) return;
+  await colaGuardado; // que termine de guardarse lo último
+  cerrarHoja();
+  document.querySelectorAll(".capa:not(#capa-hoja), .bienvenida").forEach((x) => x.remove());
+  D = null; claveCripto = null;
+  $("#contenido").replaceChildren(); $("#nav").replaceChildren(); limpiarInforme();
+  const t = $("#toast"); t.hidden = true; t.replaceChildren();
+  await mostrarBloqueo();
+  render();
 }
 
 let ocultaDesde = 0;
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden) { ocultaDesde = Date.now(); return; }
-  if (AJ.pin && D && Date.now() - ocultaDesde > 60000) {
-    cerrarHoja(); D = null; claveCripto = null;
-    $("#contenido").replaceChildren();
-    await mostrarBloqueo();
-  }
+  if (AJ.pin && D && Date.now() - ocultaDesde > 60000) await bloquearAhora();
   if (D && L.generarFijos(D) > 0) { await guardar(); aviso("Se han anotado tus gastos fijos de hoy"); }
   render();
 });
@@ -2499,7 +2591,7 @@ async function iniciar() {
   aplicarTema();
   if (AJ.pin && localStorage.getItem(CLAVE_CIFRADO)) await mostrarBloqueo();
   else {
-    AJ.pin = false;
+    AJ.pin = false; localStorage.removeItem(CLAVE_INTENTOS);
     try { D = L.normalizar(JSON.parse(localStorage.getItem(CLAVE_DATOS) || "null")); }
     catch { D = L.datosNuevos(); aviso("No se pudieron leer los datos guardados"); }
   }

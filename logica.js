@@ -451,8 +451,13 @@ const L = (() => {
   // ───────── Importar extractos del banco ─────────
 
   // CSV → filas (detecta separador ; , o tabulador y respeta comillas)
+  // Límites para que un archivo enorme o dañado (o una «bomba ZIP») no bloquee el navegador
+  const MAX_ARCHIVO = 15 * 1024 * 1024;  // 15 MB por archivo
+  const MAX_XML = 40 * 1024 * 1024;      // 40 MB por cada XML descomprimido del Excel
+  const MAX_FILAS = 20000;
   function leerCSV(texto) {
     texto = String(texto).replace(/^﻿/, "");
+    if (texto.length > MAX_ARCHIVO) throw new Error("El archivo es demasiado grande");
     const primeras = texto.split(/\r?\n/).slice(0, 10).join("\n");
     const cuenta = (ch) => (primeras.match(new RegExp(ch === "\t" ? "\\t" : "\\" + ch, "g")) || []).length;
     const sep = [";", "\t", ","].sort((x, y) => cuenta(y) - cuenta(x))[0];
@@ -470,6 +475,7 @@ const L = (() => {
         if (ch === "\r" && texto[i + 1] === "\n") i++;
         fila.push(campo); campo = "";
         if (fila.some((x) => x.trim() !== "")) filas.push(fila);
+        if (filas.length > MAX_FILAS) throw new Error(`El archivo tiene más de ${MAX_FILAS} filas. Descarga un periodo más corto.`);
         fila = [];
       } else campo += ch;
     }
@@ -578,17 +584,23 @@ const L = (() => {
   // Usa DecompressionStream (navegadores modernos y Node 18+). Devuelve las filas de la primera hoja.
   async function leerXLSX(buffer) {
     const u8 = new Uint8Array(buffer);
+    if (u8.length > MAX_ARCHIVO) throw new Error("El archivo es demasiado grande");
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const dentro = (pos, largo) => { if (!(pos >= 0 && pos + largo <= u8.length)) throw new Error("El Excel está dañado"); };
     let eocd = -1;
     for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
     if (eocd < 0) throw new Error("No es un archivo Excel (.xlsx) válido");
     const n = dv.getUint16(eocd + 10, true);
+    if (n > 5000) throw new Error("El Excel está dañado");
     let p = dv.getUint32(eocd + 16, true);
     const archivos = {};
     for (let k = 0; k < n; k++) {
+      dentro(p, 46);
+      if (dv.getUint32(p, true) !== 0x02014b50) throw new Error("El Excel está dañado");
       const metodo = dv.getUint16(p + 10, true), comp = dv.getUint32(p + 20, true);
       const lnom = dv.getUint16(p + 28, true), lext = dv.getUint16(p + 30, true), lcom = dv.getUint16(p + 32, true);
       const local = dv.getUint32(p + 42, true);
+      dentro(p + 46, lnom);
       const nombre = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + lnom));
       archivos[nombre] = { metodo, comp, local };
       p += 46 + lnom + lext + lcom;
@@ -596,11 +608,25 @@ const L = (() => {
     const leer = async (nombre) => {
       const a = archivos[nombre];
       if (!a) return null;
+      dentro(a.local, 30);
       const ini = a.local + 30 + dv.getUint16(a.local + 26, true) + dv.getUint16(a.local + 28, true);
+      dentro(ini, a.comp);
       const datos = u8.subarray(ini, ini + a.comp);
       if (a.metodo === 0) return new TextDecoder().decode(datos);
-      const flujo = new Blob([datos]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-      return new TextDecoder().decode(await new Response(flujo).arrayBuffer());
+      if (a.metodo !== 8) throw new Error("Formato de Excel no compatible");
+      // Se descomprime por trozos y se corta si pasa del límite (una «bomba ZIP» ocupa poco pero se descomprime en gigas)
+      const lector = new Blob([datos]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+      const trozos = []; let total = 0;
+      for (;;) {
+        const { done, value } = await lector.read();
+        if (done) break;
+        total += value.length;
+        if (total > MAX_XML) { await lector.cancel().catch(() => {}); throw new Error("El Excel es demasiado grande al descomprimirlo"); }
+        trozos.push(value);
+      }
+      const junto = new Uint8Array(total); let o = 0;
+      for (const t of trozos) { junto.set(t, o); o += t.length; }
+      return new TextDecoder().decode(junto);
     };
     const xmlTexto = (t) => t.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
     const compartidas = [];
@@ -625,7 +651,9 @@ const L = (() => {
         else if (v != null) valor = t === "str" || t === "b" ? xmlTexto(v) : (isNaN(+v) ? xmlTexto(v) : +v);
         fila[ref ? colN(ref) : fila.length] = valor;
       }
+      if (fila.length > 200) throw new Error("El Excel está dañado");
       if (fila.some((x) => x !== "" && x != null)) filas.push(Array.from(fila, (x) => (x == null ? "" : x)));
+      if (filas.length > MAX_FILAS) throw new Error(`El Excel tiene más de ${MAX_FILAS} filas. Descarga un periodo más corto.`);
     }
     return filas;
   }
@@ -1165,11 +1193,14 @@ const L = (() => {
 
   // ───────── Exportar a Excel (CSV con «;» y coma decimal, como lo abre Excel en español) ─────────
   function exportarCSV(d) {
-    const q = (v) => { const s = String(v ?? ""); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const q = (v) => { const s = String(v ?? ""); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    // Textos: si empiezan por = + - @ (o tabulador/retorno), Excel los tomaría como fórmula («CSV injection»).
+    // Se les antepone un apóstrofo, que Excel muestra como texto normal.
+    const t = (v) => { const s = String(v ?? ""); return /^[=+\-@\t\r]/.test(s) ? "'" + s : s; };
     const nombreCuenta = (x) => { const id = cuentaDe(d, x); const c = d.cuentas.find((y) => y.id === id); return c ? c.nombre : ""; };
     const filas = [["Fecha", "Concepto", "Categoría", "Tipo", "Importe", "Cuenta", "Nota"]];
     for (const x of [...d.movimientos].sort((a, b) => a.fecha.localeCompare(b.fecha)))
-      filas.push([x.fecha, x.concepto, x.categoria, x.tipo === "ingreso" ? "Ingreso" : "Gasto", (x.tipo === "ingreso" ? "" : "-") + aTexto(x.importe), nombreCuenta(x), x.nota || ""]);
+      filas.push([x.fecha, t(x.concepto), t(x.categoria), x.tipo === "ingreso" ? "Ingreso" : "Gasto", (x.tipo === "ingreso" ? "" : "-") + aTexto(x.importe), t(nombreCuenta(x)), t(x.nota || "")]);
     return "﻿" + filas.map((f) => f.map(q).join(";")).join("\r\n") + "\r\n";
   }
 
@@ -1278,7 +1309,7 @@ const L = (() => {
     repartir, saldosCompartidos, totalesCompartidos, historialPersona, calendarioICS, interpretarFrase,
     tocaEnMes, fijosDelMes, proximaFecha, esSuscripcion, suscripciones, TIPOS_CUENTA, cuentaDe, saldoCuenta, saldos, deudaA, patrimonio, historialPatrimonio,
     gastoMedioMensual, actualizarColchon, renovarHucha, huchasPendientesMes, gastoInusual, regla503020, indiceSigma, sobranteMes, repartoSobrante,
-    fijosSinAnotar, estadoCuentas, etiquetasDe, resumenEtiquetas, exportarCSV, codigoQR,
+    fijosSinAnotar, estadoCuentas, etiquetasDe, resumenEtiquetas, exportarCSV, codigoQR, MAX_ARCHIVO, MAX_FILAS,
   };
 })();
 
