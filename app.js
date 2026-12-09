@@ -92,9 +92,10 @@ const COLOR_NIVEL = { ok: null, cerca: "var(--ocre)", pasado: "var(--terracota)"
 let D = null; // datos: movimientos, fijos, préstamos, metas…
 let AJ = { tema: "auto", tono: "oro", acabado: "billete", noirPuro: false, graficos: false, pin: false, instalarVisto: false, nombre: "", saludo: true, privado: false }; // ajustes de este dispositivo
 const t0 = L.hoy();
+function filtroVacio() { return { tipo: "todos", prioridad: "todas", categoria: "", semana: false, etiqueta: "", todos: false, min: null, max: null, desde: "", hasta: "" }; }
 const est = {
   pagina: "mes", sub: null, anio: t0.getFullYear(), mes: t0.getMonth() + 1, anioVista: t0.getFullYear(), buscar: "",
-  filtro: { tipo: "todos", prioridad: "todas", categoria: "", semana: false },
+  filtro: filtroVacio(),
   sellos: new Set(), // metas cuyo sello ya se ha animado en esta sesión
 };
 const esMesActual = (a, m) => a === L.hoy().getFullYear() && m === L.hoy().getMonth() + 1;
@@ -174,6 +175,9 @@ function abrirHoja(titulo, construir, alCerrar) {
   cerrarHoja();
   const capa = $("#capa-hoja");
   const hoja = h("div", { class: "hoja", role: "dialog", "aria-modal": "true", "aria-label": titulo });
+  // append «a prueba de huecos»: ignora null/false (piezas opcionales) y aplana listas, como h()
+  const anadir = hoja.append.bind(hoja);
+  hoja.append = (...x) => anadir(...x.flat(Infinity).filter((y) => y != null && y !== false));
   const cerrar = () => { capa.hidden = true; capa.replaceChildren(); cerrarHojaActual = null; if (alCerrar) alCerrar(); };
   hoja.append(h("div", { class: "asa" }), h("div", { class: "cab-hoja" }, h("h2", { text: titulo }), h("button", { class: "cerrar", "aria-label": "Cerrar", onclick: cerrar }, icono("cerrar"))));
   construir(hoja, cerrar);
@@ -358,13 +362,15 @@ function paginaMes(c) {
 
   // ── En qué se va ──
   der.append(bloqueCategorias(p));
+  const comp = bloqueAnioAnterior(anio, mes);
+  if (comp) der.append(comp);
 
   // ── Movimientos ──
   const lista = h("div");
   const buscador = h("input", { type: "search", placeholder: "Buscar", value: est.buscar, enterkeyhint: "search", "aria-label": "Buscar movimientos" });
-  buscador.addEventListener("input", () => { est.buscar = buscador.value; pintarMovimientos(lista); });
+  buscador.addEventListener("input", () => { est.buscar = buscador.value; est.verHasta = 0; pintarMovimientos(lista); });
   const nf = filtrosActivos();
-  der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Movimientos"),
+  der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Movimientos", est.filtro.todos ? h("span", { class: "der", text: "todos los meses" }) : null),
     h("div", { class: "buscador" }, h("div", { class: "campo-buscar" }, icono("buscar"), buscador),
       h("button", { class: "redondo claro", "aria-label": "Filtros", onclick: hojaFiltros }, icono("filtro"))),
     nf.length ? h("div", { class: "filtros-activos" }, nf.map(([t, quitar]) => h("button", { class: "pastilla", onclick: () => { quitar(); render(); } }, t, icono("cerrar")))) : null,
@@ -422,6 +428,37 @@ function bloqueCategorias(p) {
   return b;
 }
 
+// Frente al mismo mes del año pasado (si es el mes en curso, hasta el mismo día, para que sea justo)
+function bloqueAnioAnterior(anio, mes) {
+  const antes = L.movimientosMes(D, anio - 1, mes);
+  if (!antes.some((x) => x.tipo === "gasto")) return null;
+  const tope = esMesActual(anio, mes) ? L.hoy().getDate() : 31;
+  const suma = (lista) => {
+    const r = { gastos: 0, ingresos: 0, cat: {} };
+    for (const x of lista) {
+      if (+x.fecha.slice(8) > tope) continue;
+      if (x.tipo === "ingreso") r.ingresos += x.importe;
+      else { r.gastos += x.importe; r.cat[x.categoria] = (r.cat[x.categoria] || 0) + x.importe; }
+    }
+    return r;
+  };
+  const ya = suma(L.movimientosMes(D, anio, mes)), ant = suma(antes);
+  const dif = ya.gastos - ant.gastos, pct = ant.gastos ? Math.round((dif * 100) / ant.gastos) : null;
+  const cats = [...new Set([...Object.keys(ya.cat), ...Object.keys(ant.cat)])].map((c) => [c, (ya.cat[c] || 0) - (ant.cat[c] || 0)])
+    .filter(([, d]) => Math.abs(d) >= 100).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 4);
+  const signo = (d) => (d > 0 ? "+" : d < 0 ? "−" : "") + L.euros(Math.abs(d));
+  const b = h("div", { class: "bloque" }, h("h2", { class: "titulo" }, `Frente a ${mesMin(mes)} de ${anio - 1}`, tope < 31 ? h("span", { class: "der", text: `hasta el día ${tope}` }) : null));
+  b.append(h("div", { class: "caja comparar" },
+    h("div", { class: "frase-comp" }, dif === 0 ? "Gastas lo mismo que hace un año" : `Gastas ${L.euros(Math.abs(dif))} ${dif > 0 ? "más" : "menos"}`,
+      pct != null && dif !== 0 ? h("span", { class: dif > 0 ? "terracota" : "verde", text: ` (${dif > 0 ? "+" : "−"}${Math.abs(pct)} %)` }) : null),
+    h("div", { class: "dos-anios" },
+      h("div", {}, h("span", { class: "versal", text: String(anio) }), h("b", { class: "num", text: L.euros(ya.gastos) })),
+      h("div", {}, h("span", { class: "versal", text: String(anio - 1) }), h("b", { class: "num", text: L.euros(ant.gastos) }))),
+    cats.map(([c, d]) => h("div", { class: "dato" }, h("span", {}, insigniaCat(c), c), h("span", { class: "num " + (d > 0 ? "terracota" : "verde"), text: signo(d) }))),
+    ant.ingresos || ya.ingresos ? h("div", { class: "dato", style: { borderBottom: "0" } }, h("span", { text: "Ingresos" }), h("span", { class: "num", text: `${L.euros(ya.ingresos)} · antes ${L.euros(ant.ingresos)}` })) : null));
+  return b;
+}
+
 function filtrosActivos() {
   const f = est.filtro, r = [];
   if (f.tipo !== "todos") r.push([f.tipo === "gastos" ? "Solo gastos" : "Solo ingresos", () => (f.tipo = "todos")]);
@@ -429,6 +466,9 @@ function filtrosActivos() {
   if (f.categoria) r.push([f.categoria, () => (f.categoria = "")]);
   if (f.semana) r.push(["Últimos 7 días", () => (f.semana = false)]);
   if (f.etiqueta) r.push(["#" + f.etiqueta, () => (f.etiqueta = "")]);
+  if (f.todos) r.push(["En todos los meses", () => (f.todos = false)]);
+  if (f.min != null || f.max != null) r.push([f.min != null && f.max != null ? `De ${L.eurosRedondo(f.min)} a ${L.eurosRedondo(f.max)}` : f.min != null ? `Desde ${L.eurosRedondo(f.min)}` : `Hasta ${L.eurosRedondo(f.max)}`, () => { f.min = null; f.max = null; }]);
+  if (f.desde || f.hasta) r.push([f.desde && f.hasta ? `Del ${L.fechaES(f.desde)} al ${L.fechaES(f.hasta)}` : f.desde ? `Desde el ${L.fechaES(f.desde)}` : `Hasta el ${L.fechaES(f.hasta)}`, () => { f.desde = ""; f.hasta = ""; }]);
   return r;
 }
 
@@ -436,25 +476,39 @@ function pintarMovimientos(cont) {
   const q = L.normal(est.buscar);
   const f = est.filtro;
   const hace7 = L.iso(new Date(L.hoy().getFullYear(), L.hoy().getMonth(), L.hoy().getDate() - 6));
-  const lista = L.movimientosMes(D, est.anio, est.mes).filter((m) =>
+  // En «todos los meses» se busca en todo el historial (del más reciente al más antiguo)
+  const base = f.todos ? [...D.movimientos].sort((x, y) => y.fecha.localeCompare(x.fecha) || y.id.localeCompare(x.id)) : L.movimientosMes(D, est.anio, est.mes);
+  const lista = base.filter((m) =>
+    (f.min == null || m.importe >= f.min) && (f.max == null || m.importe <= f.max) && (!f.desde || m.fecha >= f.desde) && (!f.hasta || m.fecha <= f.hasta) &&
     (!q || L.normal(m.concepto + " " + m.categoria + " " + (m.nota || "")).includes(q)) &&
     (f.tipo === "todos" || (f.tipo === "gastos") === (m.tipo === "gasto")) &&
     (f.prioridad === "todas" || (m.tipo === "gasto" && L.prioridadDe(D, m.categoria) === f.prioridad)) &&
     (!f.categoria || m.categoria === f.categoria) && (!f.semana || m.fecha >= hace7) && (!f.etiqueta || L.etiquetasDe(m).includes(f.etiqueta)));
   cont.replaceChildren();
+  // Buscando en un solo mes: atajo para buscar lo mismo en todos
+  if (q && !f.todos) cont.append(h("button", { class: "pastilla busca-todo", onclick: () => { f.todos = true; render(); } }, icono("buscar"), `Buscar «${est.buscar.trim()}» en todos los meses`));
   if (!lista.length) {
-    cont.append(q || filtrosActivos().length ? h("div", { class: "vacio", text: "Nada coincide con la búsqueda o los filtros" })
+    cont.append(q || filtrosActivos().length ? h("div", { class: "vacio", text: f.todos ? "Nada coincide en ningún mes" : "Nada coincide con la búsqueda o los filtros" })
       : estadoVacio("sigma", "Aún no hay movimientos", `Apunta tu primer gasto o ingreso de ${mesMin(est.mes)}.`, "Añadir movimiento", () => hojaMovimiento()));
     return;
   }
   const totDia = {};
   for (const m of lista) totDia[m.fecha] = (totDia[m.fecha] || 0) + (m.tipo === "ingreso" ? m.importe : -m.importe);
+  // Al buscar o filtrar: cuántos hay y cuánto suman
+  if (q || filtrosActivos().length) {
+    let g = 0, i = 0;
+    for (const m of lista) m.tipo === "ingreso" ? (i += m.importe) : (g += m.importe);
+    cont.append(h("div", { class: "resumen-busq" }, h("span", { text: `${lista.length} ${lista.length === 1 ? "movimiento" : "movimientos"}` }),
+      h("span", { class: "num" }, g ? `gastos ${L.euros(g)}` : "", g && i ? " · " : "", i ? `ingresos ${L.euros(i)}` : "")));
+  }
+  const tope = est.verHasta || 200;
+  const anioHoy = L.hoy().getFullYear();
   const hoyI = L.hoyISO(), ayer = L.iso(new Date(L.hoy().getFullYear(), L.hoy().getMonth(), L.hoy().getDate() - 1));
   let dia = "", ul;
-  for (const m of lista) {
+  for (const m of lista.slice(0, tope)) {
     if (m.fecha !== dia) {
       dia = m.fecha;
-      cont.append(h("div", { class: "dia" }, h("span", { text: dia === hoyI ? "Hoy" : dia === ayer ? "Ayer" : L.fechaLarga(dia).replace(/^./, (x) => x.toUpperCase()) }),
+      cont.append(h("div", { class: "dia" }, h("span", { text: dia === hoyI ? "Hoy" : dia === ayer ? "Ayer" : L.fechaLarga(dia).replace(/^./, (x) => x.toUpperCase()) + (+dia.slice(0, 4) !== anioHoy ? ` de ${dia.slice(0, 4)}` : "") }),
         h("span", { class: "num tot-dia", text: totDia[dia] < 0 ? "−" + L.euros(-totDia[dia]) : L.conSigno(totDia[dia]) })));
       ul = h("div", { class: "lista" }); cont.append(ul);
     }
@@ -465,6 +519,7 @@ function pintarMovimientos(cont) {
         L.etiquetasDe(m).filter((e) => !m.concepto.toLowerCase().includes("#" + e)).slice(0, 2).map((e) => h("span", { class: "etiqueta-chip", text: "#" + e })))),
       importeEl((ing ? "+" : "−") + L.euros(m.importe), ing ? "verde" : "")));
   }
+  if (lista.length > tope) cont.append(h("button", { class: "boton", style: { marginTop: "12px" }, text: `Ver ${Math.min(200, lista.length - tope)} más (quedan ${lista.length - tope})`, onclick: () => { est.verHasta = tope + 200; pintarMovimientos(cont); } }));
 }
 
 function hojaFiltros() {
@@ -476,11 +531,26 @@ function hojaFiltros() {
     const etqs = L.resumenEtiquetas(D);
     const selE = h("select", { "aria-label": "Etiqueta" }, h("option", { value: "", text: "Todas las etiquetas" }), etqs.map((e) => h("option", { value: e.etiqueta, text: "#" + e.etiqueta })));
     selE.value = f.etiqueta || "";
-    hoja.append(h("label", { class: "campo" }, h("span", { text: "Tipo" })), segmento(["Todos", "Gastos", "Ingresos"], tipos.indexOf(f.tipo), (i) => (f.tipo = tipos[i])),
+    const minI = entradaImporte(f.min, false, "Mínimo"), maxI = entradaImporte(f.max, false, "Máximo");
+    minI.setAttribute("aria-label", "Importe mínimo"); maxI.setAttribute("aria-label", "Importe máximo");
+    const desdeI = h("input", { type: "date", value: f.desde || "", "aria-label": "Desde" }), hastaI = h("input", { type: "date", value: f.hasta || "", "aria-label": "Hasta" });
+    hoja.append(h("label", { class: "campo" }, h("span", { text: "Buscar en" })), segmento(["Este mes", "Todos los meses"], f.todos ? 1 : 0, (i) => (f.todos = i === 1)),
+      h("label", { class: "campo" }, h("span", { text: "Tipo" })), segmento(["Todos", "Gastos", "Ingresos"], tipos.indexOf(f.tipo), (i) => (f.tipo = tipos[i])),
       h("label", { class: "campo" }, h("span", { text: "Prioridad de la categoría" })), segmento(["Todas", "Esencial", "Importante", "Prescindible"], prios.indexOf(f.prioridad), (i) => (f.prioridad = prios[i])),
-      campo("Categoría", sel), etqs.length ? campo("Etiqueta", selE) : null, interruptor("Solo los últimos 7 días", f.semana, (v) => (f.semana = v)),
-      h("div", { class: "botones dos" }, h("button", { class: "boton", text: "Quitar filtros", onclick: () => { est.filtro = { tipo: "todos", prioridad: "todas", categoria: "", semana: false, etiqueta: "" }; cerrar(); render(); } }),
-        h("button", { class: "boton primario", text: "Aplicar", onclick: () => { f.categoria = sel.value; f.etiqueta = selE.value; est.filtro = f; cerrar(); render(); } })));
+      campo("Categoría", sel), etqs.length ? campo("Etiqueta", selE) : null,
+      h("label", { class: "campo" }, h("span", { text: "Importe (€)" })), h("div", { class: "dos-campos" }, minI, maxI),
+      h("label", { class: "campo" }, h("span", { text: "Fechas" })), h("div", { class: "dos-campos" }, desdeI, hastaI),
+      interruptor("Solo los últimos 7 días", f.semana, (v) => (f.semana = v)),
+      h("div", { class: "botones dos" }, h("button", { class: "boton", text: "Quitar filtros", onclick: () => { est.filtro = filtroVacio(); cerrar(); render(); } }),
+        h("button", { class: "boton primario", text: "Aplicar", onclick: () => {
+          f.categoria = sel.value; f.etiqueta = selE.value;
+          const lee = (x) => (x.value.trim() ? L.aCentimos(x.value) : null);
+          f.min = lee(minI); f.max = lee(maxI);
+          if (f.min != null && f.max != null && f.min > f.max) [f.min, f.max] = [f.max, f.min];
+          f.desde = desdeI.value; f.hasta = hastaI.value;
+          if (f.desde && f.hasta && f.desde > f.hasta) [f.desde, f.hasta] = [f.hasta, f.desde];
+          est.filtro = f; est.verHasta = 0; cerrar(); render();
+        } })));
   });
 }
 
@@ -1110,6 +1180,8 @@ function paginaMas(c) {
 
   der.append(bloqueApariencia());
 
+  der.append(bloqueApuntarRapido());
+
   der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Seguridad" }), h("div", { class: "caja" },
     interruptor("Bloquear con PIN o contraseña", AJ.pin, (v) => (v ? hojaActivarPin() : hojaDesactivarPin())),
     h("p", { class: "sub", style: { margin: "4px 0 0" }, text: AJ.pin ? `Tus datos están cifrados con tu ${nombreClave()}. La app se bloquea si la dejas más de 1 minuto.` : "Pide un PIN o una contraseña y guarda tus datos cifrados." }),
@@ -1128,6 +1200,17 @@ function paginaMas(c) {
     h("b", { text: "impide conectarse a internet" }), ": aunque quisiera, no podría enviar nada.")));
   der.append(h("div", { class: "bloque", style: { display: "flex", gap: "12px", alignItems: "center" } }, logoSigma(34),
     h("p", { class: "sub", style: { margin: "0" }, text: `Sigma · control de gastos · versión ${VERSION_APP} · ${D.movimientos.length} movimientos · letra Inter Tight (licencia OFL)` })));
+}
+
+// ─────────── Apuntar más rápido ───────────
+function bloqueApuntarRapido() {
+  const so = sistema();
+  const texto = so === "ios" ? "En el iPhone, el icono de una app web no tiene menú de accesos directos. Con esta opción, al abrir Sigma ya tienes la hoja de gasto lista para escribir."
+    : so === "android" ? "Mantén pulsado el icono de Sigma para ver sus accesos directos: Nuevo gasto, Nuevo ingreso, Buscar y Gasto compartido."
+    : "Haz clic derecho en el icono de Sigma (barra de tareas o menú Inicio) para ver los accesos directos. Dentro de la app, pulsa N para un gasto nuevo o I para un ingreso.";
+  return h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Apuntar más rápido" }), h("div", { class: "caja" },
+    interruptor("Abrir Sigma con un gasto nuevo", !!AJ.abrirGasto, (v) => { AJ.abrirGasto = v; guardarAjustes(); }),
+    h("p", { class: "sub", style: { margin: "4px 0 0" }, text: texto + " También al volver a la app tras más de un minuto fuera." })));
 }
 
 // ─────────── Instalar la app (cada sistema a su manera) ───────────
@@ -1636,6 +1719,8 @@ function abrirDesdeEnlace() {
   history.replaceState(null, "", location.pathname); // que no se repita al recargar
   if (q.get("apuntar")) apuntarFrase(q.get("apuntar"));
   else if (q.get("nuevo") === "gasto") hojaMovimiento();
+  else if (q.get("nuevo") === "ingreso") hojaMovimiento(null, { tipo: "ingreso" });
+  else if (q.get("buscar")) enfocarBuscador();
   else if (q.get("nuevo") === "compartido") hojaCompartido();
   else if (q.get("informe")) { const [a, m] = mesParaIndice(); hojaEstadoCuentas(a, m); }
 }
@@ -1870,10 +1955,10 @@ function definirDegradados() {
 }
 
 // Muestra de un tono (rectangulito con su degradado o su foto)
-function muestraTono(t, acabado) {
+function muestraTono(t, acabado, oscuro = temaOscuro()) {
   const m = h("span", { class: "muestra-t" + (acabado === "foto" ? " foto" : ""), "aria-hidden": "true" });
-  m.style.background = fondoTono(t, acabado);
-  m.style.color = varianteTono(t).texto;
+  m.style.background = fondoTono(t, acabado, oscuro);
+  m.style.color = varianteTono(t, oscuro).texto;
   if (acabado !== "foto") m.append(capaBillete());
   m.append(h("b", { text: "Σ" }));
   return m;
@@ -1882,26 +1967,60 @@ function elegirTono(t, acabado) {
   AJ.tono = t.id; AJ.acabado = acabado; guardarAjustes(); aplicarTema(); render();
 }
 // Una carpeta (colección): sus tonos con fondo billete y, si tiene, la versión con fotos tenues
+// La tarjeta de este mes vestida con un tono, sin tocar la app (para la vista previa)
+function tarjetaMuestra(t, acabado, oscuro) {
+  const hoy = L.hoy(), a = hoy.getFullYear(), m = hoy.getMonth() + 1;
+  const e = tarjetaMes(L.prevision(D, a, m), L.disponible(D, a, m), a, m).cloneNode(true); // la copia no lleva los «al tocar»
+  e.removeAttribute("role"); e.removeAttribute("tabindex"); e.setAttribute("aria-hidden", "true"); e.classList.add("muestra-grande");
+  e.querySelectorAll(".billete").forEach((x) => x.remove());
+  if (acabado !== "foto") e.prepend(capaBillete());
+  const v = varianteTono(t, oscuro), st = e.style;
+  st.setProperty("--tarjeta-fondo", fondoTono(t, acabado, oscuro));
+  st.setProperty("--tarjeta-texto", v.texto); st.setProperty("--tarjeta-barra", v.texto); st.setProperty("--tarjeta-sigma", v.texto);
+  st.setProperty("--tarjeta-suave", `color-mix(in srgb, ${v.texto} 66%, transparent)`);
+  st.setProperty("--tarjeta-pista", `color-mix(in srgb, ${v.texto} 20%, transparent)`);
+  st.setProperty("--tarjeta-borde", v.borde ? "rgba(20, 20, 20, .10)" : "transparent");
+  st.setProperty("--tarjeta-sombra", oscuro ? "0 14px 30px rgba(0, 0, 0, .5)" : "0 14px 30px rgba(60, 45, 20, .16)");
+  return e;
+}
+// Una carpeta (colección): arriba, la vista previa fija; debajo, los tonos con fondo billete y, si tiene, con fotos tenues.
+// Tocar un tono solo cambia la vista previa; «Usar este tono» lo aplica a la app.
 function hojaColeccion(col) {
-  abrirHoja(col.nombre, (hoja) => {
-    const cuerpo = h("div");
-    hoja.append(cuerpo);
-    const pintar = () => {
-      const rejilla = (acabado, tonos) => h("div", { class: "tonos", role: "radiogroup", "aria-label": `${col.nombre} · ${acabado === "foto" ? "fotos tenues" : "fondo billete"}` },
-        tonos.map((t) => {
-          const elegido = AJ.tono === t.id && (AJ.acabado || "billete") === acabado;
-          return h("button", { type: "button", role: "radio", "aria-checked": String(elegido), class: "tono-op" + (elegido ? " elegida" : ""),
-            onclick: () => { elegirTono(t, acabado); pintar(); } }, muestraTono(t, acabado), h("span", { text: t.nombre }));
+  const enUso = col.tonos.find((x) => x.id === AJ.tono);
+  const previa = { t: enUso || col.tonos[0], acabado: enUso ? AJ.acabado || "billete" : "billete" };
+  let oscuro = temaOscuro();
+  abrirHoja(col.nombre, (hoja, cerrar) => {
+    const marco = h("div", { class: "marco-previa" }), nombre = h("div", { class: "nombre-previa" });
+    const usar = h("button", { class: "boton primario", onclick: () => { elegirTono(previa.t, previa.acabado); cerrar(); aviso(`Tono ${previa.t.nombre} aplicado`); } });
+    const fija = h("div", { class: "previa-fija" },
+      segmento(["Marfil", "Noir"], oscuro ? 1 : 0, (i) => { oscuro = i === 1; pintar(); }, "Ver la vista previa en"), marco, h("div", { class: "pie-previa" }, nombre, usar));
+    const tonos = h("div");
+    hoja.append(fija, tonos);
+    function pintar() {
+      marco.dataset.tema = oscuro ? "oscuro" : "claro";
+      marco.style.background = oscuro ? (AJ.noirPuro ? "#000000" : "#0D0D0D") : "#F7F4EE";
+      marco.replaceChildren(tarjetaMuestra(previa.t, previa.acabado, oscuro));
+      nombre.replaceChildren(h("b", { text: previa.t.nombre }), h("span", { text: previa.acabado === "foto" ? "Foto tenue" : "Fondo billete" }));
+      const actual = AJ.tono === previa.t.id && (AJ.acabado || "billete") === previa.acabado;
+      usar.textContent = actual ? "Es tu tono actual" : "Usar este tono"; usar.disabled = actual;
+      const rejilla = (acabado, lista) => h("div", { class: "tonos", role: "radiogroup", "aria-label": `${col.nombre} · ${acabado === "foto" ? "fotos tenues" : "fondo billete"}` },
+        lista.map((t) => {
+          const visto = previa.t.id === t.id && previa.acabado === acabado;
+          const uso = AJ.tono === t.id && (AJ.acabado || "billete") === acabado;
+          return h("button", { type: "button", role: "radio", "aria-checked": String(visto), class: "tono-op" + (visto ? " elegida" : ""),
+            onclick: () => { previa.t = t; previa.acabado = acabado; pintar(); } },
+          muestraTono(t, acabado, oscuro), h("span", {}, t.nombre, uso ? h("small", { text: " · en uso" }) : null));
         }));
       const conFoto = col.tonos.filter((t) => t.foto);
-      cuerpo.replaceChildren(h("p", { class: "sub", style: { margin: "0 0 4px" }, text: DESCRIPCION_COLECCION[col.id] || "" }),
+      tonos.replaceChildren(h("p", { class: "sub", style: { margin: "4px 0 0" }, text: `${DESCRIPCION_COLECCION[col.id] || ""}. Toca un tono para verlo arriba.` }),
         h("div", { class: "versal", style: { marginTop: "14px" }, text: "Fondo billete" }), rejilla("billete", col.tonos),
         ...(conFoto.length ? [h("div", { class: "versal", style: { marginTop: "20px" }, text: "Fotos tenues" }), rejilla("foto", conFoto),
           h("p", { class: "sub", style: { marginTop: "8px" }, text: "Una imagen muy suave detrás de la cifra. Va incluida en la app: no se descarga nada." })] : []));
-    };
+    }
     pintar();
   });
 }
+
 function bloqueApariencia() {
   const modos = ["auto", "claro", "oscuro"];
   const [colAct, tonoAct] = buscarTono(AJ.tono);
@@ -2065,8 +2184,8 @@ function hojaEstadoCuentas(a, m) {
           h("span", { text: ec.saldoFinal != null ? L.euros(ec.saldoFinal) : L.conSigno(ec.ahorro) }))),
         ec.saldoFinal != null ? h("div", { class: "sub " + (ec.ahorro >= 0 ? "verde" : "terracota"), style: { textAlign: "right", fontWeight: "600" }, text: `Ahorro del mes ${L.conSigno(ec.ahorro)}${ec.tasa != null ? ` · ${ec.tasa} %` : ""}` }) : null,
         ec.filas.length ? h("div", { style: { marginTop: "16px" } },
-          h("div", { class: "versal", style: { display: "grid", gridTemplateColumns: "1fr 70px 70px 64px", gap: "4px" } }, h("span", { text: "Categoría" }), h("span", { style: { textAlign: "right" }, text: "Previsto" }), h("span", { style: { textAlign: "right" }, text: "Real" }), h("span", { style: { textAlign: "right" }, text: "Dif." })),
-          ec.filas.map((f) => h("div", { style: { display: "grid", gridTemplateColumns: "1fr 70px 70px 64px", gap: "4px", padding: "7px 0", borderTop: "1px solid var(--linea)", fontSize: "13.5px" } },
+          h("div", { class: "versal", style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 64px 64px 60px", gap: "4px" } }, h("span", { text: "Categoría" }), h("span", { style: { textAlign: "right" }, text: "Previsto" }), h("span", { style: { textAlign: "right" }, text: "Real" }), h("span", { style: { textAlign: "right" }, text: "Dif." })),
+          ec.filas.map((f) => h("div", { style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) 64px 64px 60px", gap: "4px", padding: "7px 0", borderTop: "1px solid var(--linea)", fontSize: "13.5px" } },
             h("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, text: f.categoria }),
             h("span", { class: "num sub", style: { textAlign: "right" }, text: f.previsto ? L.aTexto(f.previsto) : "—" }), h("span", { class: "num", style: { textAlign: "right" }, text: L.aTexto(f.real) }),
             h("span", { class: "num " + (f.previsto ? (f.diferencia >= 0 ? "verde" : "terracota") : "sub"), style: { textAlign: "right" }, text: f.previsto ? (f.diferencia >= 0 ? "+" : "−") + L.aTexto(Math.abs(f.diferencia)) : "—" })))) : null,
@@ -2388,6 +2507,7 @@ function hojaCompartirApp() {
 }
 
 // ─────────── Atajos de teclado (ordenador) ───────────
+function enfocarBuscador() { if (est.pagina !== "mes" || est.sub) irA("mes"); setTimeout(() => { const b = document.querySelector("input[type=search]"); if (b) { b.focus(); b.scrollIntoView({ block: "center" }); } }, 50); }
 const ATAJOS = [["N", "Nuevo gasto"], ["I", "Nuevo ingreso"], ["D", "Dividir un gasto con amigos"], ["/", "Buscar movimientos"], ["← →", "Mes (o año) anterior y siguiente"],
   ["1 … 5", "Ir a Mes, Fijos, Metas, Balance o Más"], ["E", "Estado de cuentas"], ["P", "Ocultar o mostrar las cifras"], ["Esc", "Cerrar la ventana abierta"]];
 function hojaAtajos() {
@@ -2403,7 +2523,7 @@ document.addEventListener("keydown", (e) => {
   const acciones = {
     n: () => hojaMovimiento(null, { tipo: "gasto" }), i: () => hojaMovimiento(null, { tipo: "ingreso" }), d: () => hojaCompartido(),
     e: () => hojaEstadoCuentas(est.anio, est.mes), p: alternarPrivado,
-    "/": () => { if (est.pagina !== "mes" || est.sub) irA("mes"); setTimeout(() => { const b = document.querySelector('input[type=search]'); if (b) { b.focus(); b.scrollIntoView({ block: "center" }); } }, 50); },
+    "/": enfocarBuscador,
     arrowleft: () => (est.pagina === "anio" && !est.sub ? (est.anioVista--, render()) : est.pagina === "mes" && !est.sub ? cambiarMes(-1) : null),
     arrowright: () => (est.pagina === "anio" && !est.sub ? (est.anioVista++, render()) : est.pagina === "mes" && !est.sub ? cambiarMes(1) : null),
     1: () => irA("mes"), 2: () => irA("fijos"), 3: () => irA("metas"), 4: () => irA("anio"), 5: () => irA("mas"),
@@ -2605,7 +2725,14 @@ function bloqueGraficos() {
 })();
 
 // ─────────── Novedades: se enseñan una vez después de cada actualización ───────────
-const VERSION_APP = "3.1";
+const VERSION_APP = "3.2";
+// Novedades de cada versión: al actualizar se enseñan las de las versiones que aún no habías visto
+const NOVEDADES_32 = [
+  ["sigma", "Vista previa en las carpetas de temas", "Toca un tono y míralo en la tarjeta grande, con tus cifras, en marfil o en noir. Solo se aplica al pulsar «Usar este tono»."],
+  ["anio", "Frente al mismo mes del año pasado", "En Mes, compara lo que llevas gastado con el mismo mes de hace un año, hasta el mismo día, y en qué categorías cambia más."],
+  ["buscar", "Buscar en todos los meses", "Escribe en el buscador y toca «Buscar en todos los meses». En Filtros también puedes elegir un rango de importes y de fechas."],
+  ["plus", "Apuntar más rápido", "Accesos directos en el icono (Android y ordenador) y, en el iPhone, la opción «Abrir Sigma con un gasto nuevo» (Más → Apuntar más rápido)."],
+];
 const NOVEDADES = [
   ["sigma", "Temas en carpetas", "Metales, Océano, Espacio y Cielos: 48 tonos con fondo de billete, y versiones con fotos tenues en Océano y Espacio. Más → Apariencia."],
   ["cuentas", "Tarjeta a color también en marfil", "Con brillo satinado. Los tonos claros se ajustan para que se lean bien."],
@@ -2617,7 +2744,10 @@ const NOVEDADES = [
   ["metas", "Acabado metálico y sello Σ", "Índice y barras con el degradado de tu tono; y un sello «Conseguido» al completar una meta."],
   ["movil", "Arranque y transiciones", "Pantalla de arranque en el iPhone, la tarjeta viaja al detalle y dibujos cuando algo está vacío."],
 ];
+const NOVEDADES_POR_VERSION = [["3.2", NOVEDADES_32], ["3.1", NOVEDADES]];
+const versionMayor = (a, b) => { const x = String(a).split(".").map(Number), y = String(b || "0").split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 function mostrarNovedades(alTerminar) {
+  const grupos = NOVEDADES_POR_VERSION.filter(([v]) => versionMayor(v, AJ.versionVista));
   const capa = h("div", { class: "bienvenida novedades", role: "dialog", "aria-modal": "true", "aria-label": `Novedades de Sigma ${VERSION_APP}` });
   const fin = () => {
     AJ.versionVista = VERSION_APP; guardarAjustes();
@@ -2631,7 +2761,9 @@ function mostrarNovedades(alTerminar) {
   capa.append(h("div", { class: "paso" },
     tarjeta, h("h1", { text: `Lo nuevo en Sigma ${VERSION_APP}` }),
     h("p", { class: "sub", style: { margin: "8px 0 0" }, text: "Tus datos siguen igual y en tu dispositivo. Esto es lo que ha cambiado:" }),
-    h("ul", { class: "lista-nov" }, NOVEDADES.map(([ic, t, d]) => h("li", {}, h("span", { class: "ico" }, icono(ic)), h("span", {}, h("b", { text: t }), h("span", { class: "t2", text: d }))))),
+    (grupos.length ? grupos : NOVEDADES_POR_VERSION.slice(0, 1)).map(([v, lista], i, todos) => [
+      todos.length > 1 ? h("div", { class: "versal", style: { marginTop: i ? "26px" : "20px" }, text: `Sigma ${v}` }) : null,
+      h("ul", { class: "lista-nov" + (todos.length > 1 ? " con-titulo" : "") }, lista.map(([ic, t, d]) => h("li", {}, h("span", { class: "ico" }, icono(ic)), h("span", {}, h("b", { text: t }), h("span", { class: "t2", text: d })))))]),
     h("div", { class: "pie-b" }, entendido)));
   document.body.append(capa);
   setTimeout(() => entendido.focus({ preventScroll: true }), 300);
@@ -2862,8 +2994,10 @@ let ocultaDesde = 0;
 document.addEventListener("visibilitychange", async () => {
   if (document.hidden) { ocultaDesde = Date.now(); return; }
   if (AJ.pin && D && Date.now() - ocultaDesde > 60000) await bloquearAhora();
+  const fuera = Date.now() - ocultaDesde;
   if (D && L.generarFijos(D) > 0) { await guardar(); aviso("Se han anotado tus gastos fijos de hoy"); }
   render();
+  if (AJ.abrirGasto && D && ocultaDesde && fuera > 60000 && $("#capa-hoja").hidden && !document.querySelector(".bienvenida")) hojaMovimiento();
 });
 
 // ═════════════════════════ Arranque ═════════════════════════
@@ -2896,6 +3030,7 @@ async function iniciar() {
     const t = L.hoy();
     const [pa, pm] = L.sumarMeses(t.getFullYear(), t.getMonth() + 1, -1);
     if (new URLSearchParams(location.search).toString()) setTimeout(abrirDesdeEnlace, 300);
+    else if (AJ.abrirGasto) setTimeout(() => { if (D && $("#capa-hoja").hidden) hojaMovimiento(); }, 300);
     else if (D && D.resumenVisto !== L.claveMes(pa, pm) && !D.cierres.includes(L.claveMes(pa, pm)) && L.resumenMes(D, pa, pm)) setTimeout(() => hojaCierre(pa, pm), 900);
   };
   // Tras una actualización: tarjeta con las novedades y el botón «Entendido» (a quien instala por primera vez no se le enseña)

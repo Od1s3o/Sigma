@@ -1,7 +1,7 @@
 // Sigma (control de gastos) — "service worker": guarda la app en el dispositivo para que
 // funcione SIN CONEXIÓN. No toca tus datos (esos están en el almacenamiento local).
 // Al publicar una versión nueva, cambia VERSION para que se actualice.
-const VERSION = "sigma-v3.1.0";
+const VERSION = "sigma-v3.2.0";
 // Todas las apps publicadas en la misma dirección (tu-usuario.github.io) comparten las cachés: el nombre lleva la carpeta para no pisarse.
 const CARPETA = new URL(self.registration.scope).pathname;
 const CACHE = `${VERSION}@${CARPETA}`;

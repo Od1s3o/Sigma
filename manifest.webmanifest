@@ -40,6 +40,28 @@
       ]
     },
     {
+      "name": "Nuevo ingreso",
+      "short_name": "Ingreso",
+      "url": "./?nuevo=ingreso",
+      "icons": [
+        {
+          "src": "iconos/icono-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Buscar movimientos",
+      "short_name": "Buscar",
+      "url": "./?buscar=1",
+      "icons": [
+        {
+          "src": "iconos/icono-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Gasto compartido",
       "short_name": "Compartido",
       "url": "./?nuevo=compartido",

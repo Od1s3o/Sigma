@@ -583,3 +583,40 @@ main > * { animation: entrar .28s ease-out both; }
 .lista-nov .t2 { display: block; font-size: 13.5px; color: var(--suave); line-height: 1.45; margin-top: 2px; }
 .novedades .pie-b { position: sticky; bottom: 0; background: linear-gradient(transparent, var(--fondo) 28%); padding-bottom: 4px; }
 .bienvenida.saliendo { animation: desvanecer .26s forwards; }
+
+/* ═════════ Sigma 3.2 ═════════ */
+/* Vista previa fija en las carpetas de temas */
+.previa-fija { position: sticky; top: -8px; z-index: 3; background: var(--fondo); margin: 0 -18px; padding: 8px 18px 12px; border-bottom: 1px solid var(--linea); }
+.previa-fija .segmento { margin: 0 0 10px; }
+.marco-previa { border-radius: 18px; padding: 12px; border: 1px solid var(--linea); transition: background .2s; }
+.tarjeta.muestra-grande { margin: 0; min-height: 150px; padding: 16px 18px 14px; cursor: default; }
+.tarjeta.muestra-grande .t-cifra { font-size: 42px; margin-top: 6px; }
+.tarjeta.muestra-grande .t-cifra small { font-size: 20px; }
+.tarjeta.muestra-grande .agua { width: 150px; height: 150px; }
+.pie-previa { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+.nombre-previa { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.nombre-previa b { font-size: 16px; font-weight: 650; }
+.nombre-previa span { font-size: 12.5px; color: var(--suave); font-weight: 600; }
+.pie-previa .boton { width: auto; flex: none; padding: 0 18px; }
+.pie-previa .boton:disabled { opacity: .45; }
+.tono-op small { color: var(--suave); font-weight: 600; }
+@media (max-height: 700px) { .tarjeta.muestra-grande { min-height: 124px; } .tarjeta.muestra-grande .t-cifra { font-size: 34px; } .previa-fija .segmento { margin-bottom: 6px; } }
+
+/* Búsqueda en todos los meses y filtros por importe y fechas */
+.busca-todo { margin: 6px 0 2px; max-width: 100%; }
+.busca-todo svg { width: 15px; height: 15px; }
+.busca-todo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.resumen-busq { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; font-weight: 650; color: var(--suave); padding: 10px 0 0; }
+.dos-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.dos-campos input { min-width: 0; width: 100%; }
+
+/* Frente al mismo mes del año pasado */
+.comparar .frase-comp { font-size: 17px; font-weight: 650; }
+.dos-anios { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 6px; }
+.dos-anios > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--fondo); }
+.dos-anios b { font-size: 18px; font-weight: 600; }
+.comparar .dato > span:first-child { display: flex; align-items: center; gap: 10px; }
+.comparar .dato .letra { width: 30px; height: 30px; font-size: 13px; }
+.comparar .dato .letra svg { width: 15px; height: 15px; }
+.lista-nov.con-titulo { margin-top: 10px; }
+:root[data-privado] :is(.dos-anios b, .resumen-busq .num, .comparar .dato .num, .frase-comp) { filter: blur(8px); }
