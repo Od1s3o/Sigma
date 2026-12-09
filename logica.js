@@ -20,7 +20,8 @@ const L = (() => {
   function datosNuevos() {
     const d = { version: 2, movimientos: [], presupuesto: 0, categorias: categoriasPorDefecto(), colores: {}, fijos: [], prestamos: [],
       prioridades: {}, topes: {}, objetivos: [], reglas: [], opciones: { logros: false }, resumenVisto: "",
-      personas: [], compartidos: [], liquidaciones: [], cuentas: [], transferencias: [], cierres: [] };
+      personas: [], compartidos: [], liquidaciones: [], cuentas: [], transferencias: [], cierres: [],
+      futuros: [], papelera: [], presupuestosMes: {}, notasMes: {}, celebrados: [] };
     d.categorias.forEach((c, i) => { d.colores[c] = i % NUM_COLORES; });
     return d;
   }
@@ -29,8 +30,11 @@ const L = (() => {
   function normalizar(d) {
     const base = datosNuevos();
     d = Object.assign(base, d || {});
-    for (const k of ["movimientos", "fijos", "prestamos", "objetivos", "reglas", "personas", "compartidos", "liquidaciones", "cuentas", "transferencias", "cierres"]) if (!Array.isArray(d[k])) d[k] = [];
-    for (const k of ["prioridades", "topes", "opciones"]) if (!d[k] || typeof d[k] !== "object") d[k] = {};
+    for (const k of ["movimientos", "fijos", "prestamos", "objetivos", "reglas", "personas", "compartidos", "liquidaciones", "cuentas", "transferencias", "cierres", "futuros", "papelera", "celebrados"]) if (!Array.isArray(d[k])) d[k] = [];
+    for (const k of ["prioridades", "topes", "opciones", "presupuestosMes", "notasMes"]) if (!d[k] || typeof d[k] !== "object" || Array.isArray(d[k])) d[k] = {};
+    // Papelera: lo borrado se guarda 30 días
+    const limite = Date.now() - 30 * 86400000;
+    d.papelera = d.papelera.filter((x) => x && x.mov && x.borrado > limite);
     if (typeof d.resumenVisto !== "string") d.resumenVisto = "";
     d.version = 2;
     if (!Array.isArray(d.categorias) || !d.categorias.length) d.categorias = categoriasPorDefecto();
@@ -44,9 +48,37 @@ const L = (() => {
 
   // ───────── Dinero (en céntimos, para evitar errores de redondeo) ─────────
 
+  // Un número escrito a la española: «12,50», «1.250,50», «12.5» o «1.500»
+  function numeroES(t) {
+    if (!t) return null;
+    if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+    else if ((t.match(/\./g) || []).length === 1 && t.length - t.indexOf(".") === 4) t = t.replace(".", "");
+    if (!/^\d+(\.\d+)?$/.test(t)) return null;
+    return Number(t);
+  }
+  // Cuentas en el importe: «12,50+3,20», «45/3», «2x3,5», «(10+5)*2». Sin eval: un pequeño analizador.
+  function calcular(t) {
+    const tok = t.replace(/[×xX]/g, "*").replace(/÷/g, "/").replace(/−/g, "-").match(/\d[\d.,]*|[-+*/()]/g);
+    if (!tok || tok.join("") !== t.replace(/[×xX]/g, "*").replace(/÷/g, "/").replace(/−/g, "-")) return null;
+    let i = 0;
+    const exp = () => { let v = term(); while (v != null && (tok[i] === "+" || tok[i] === "-")) { const o = tok[i++], w = term(); if (w == null) return null; v = o === "+" ? v + w : v - w; } return v; };
+    const term = () => { let v = fac(); while (v != null && (tok[i] === "*" || tok[i] === "/")) { const o = tok[i++], w = fac(); if (w == null || (o === "/" && w === 0)) return null; v = o === "*" ? v * w : v / w; } return v; };
+    const fac = () => {
+      const x = tok[i++];
+      if (x === "-") { const v = fac(); return v == null ? null : -v; }
+      if (x === "(") { const v = exp(); if (tok[i++] !== ")") return null; return v; }
+      return x == null ? null : numeroES(x);
+    };
+    const v = exp();
+    return i === tok.length && v != null && isFinite(v) ? v : null;
+  }
   function aCentimos(t) {
     t = String(t ?? "").replace(/[\s€]/g, "");
     if (!t) return null;
+    if (/[+*/×xX÷()]/.test(t) || /.[-−]/.test(t)) {
+      const v = calcular(t);
+      return v == null ? null : Math.round(v * 100);
+    }
     if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
     else if ((t.match(/\./g) || []).length === 1 && t.length - t.indexOf(".") === 4) t = t.replace(".", ""); // "1.500"
     if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
@@ -85,10 +117,23 @@ const L = (() => {
 
   // ───────── Consultas ─────────
 
-  function movimientosMes(d, a, m) {
+  // Para las cuentas: fuera lo marcado «no contar en el presupuesto»; una devolución resta del gasto de su categoría
+  const contables = (lista) => lista.filter((x) => !x.noCuenta).map((x) => (x.devolucion && x.tipo === "ingreso" ? { ...x, tipo: "gasto", importe: -x.importe } : x));
+  // listado = true: tal cual, para enseñar la lista de movimientos
+  function movimientosMes(d, a, m, listado = false) {
     const c = claveMes(a, m);
-    return d.movimientos.filter((x) => x.fecha.startsWith(c))
+    const r = d.movimientos.filter((x) => x.fecha.startsWith(c))
       .sort((x, y) => (y.fecha.localeCompare(x.fecha)) || y.id.localeCompare(x.id));
+    return listado ? r : contables(r);
+  }
+  // Presupuesto de un mes: el especial de ese mes, si lo hay; si no, el normal
+  const presupuestoDe = (d, a, m) => { const e = (d.presupuestosMes || {})[claveMes(a, m)]; return e > 0 ? e : d.presupuesto || 0; };
+  // Gastos futuros puntuales (matrícula, seguro…): { id, concepto, categoria, importe, mes: "AAAA-MM", pagado: fecha | null }
+  const futurosMes = (d, a, m) => (d.futuros || []).filter((f) => f.mes === claveMes(a, m) && !f.pagado);
+  function pagarFuturo(d, f, fecha) {
+    const mov = { id: nuevoID(), fecha, concepto: f.concepto, categoria: f.categoria, importe: f.importe, tipo: "gasto", futuro: f.id };
+    d.movimientos.push(mov); f.pagado = fecha;
+    return mov;
   }
   function totales(lista) {
     let ingresos = 0, gastos = 0;
@@ -212,7 +257,7 @@ const L = (() => {
 
   // ───────── Previsión ─────────
 
-  const esVariable = (m) => !m.fijo && !m.prestamo;
+  const esVariable = (m) => !m.fijo && !m.prestamo && !m.futuro;
 
   function prevision(d, a, m) {
     const p = { mesesBase: 0, fijos: 0, variables: 0, gastoPrevisto: 0, ingresos: 0, ritmo: 0, mediaCat: {}, mediaGasto: 0, momento: 0, gastoReal: 0, ingresoReal: 0 };
@@ -248,7 +293,7 @@ const L = (() => {
       const e = estadoPrestamo(pr);
       if (pr.cuota > 0 && e.pendiente + e.acumulado > 0) cuotas += pr.cuota;
     }
-    p.fijos = tf.gastos + cuotas;
+    p.fijos = tf.gastos + cuotas + (p.momento >= 0 ? futurosMes(d, a, m).reduce((s, f) => s + f.importe, 0) : 0);
     p.ingresos = tf.ingresos + sumIngVar;
 
     let varMes = 0;
@@ -321,9 +366,10 @@ const L = (() => {
       const despues = antes + importe;
       r.categoria = { cat, tope, antes, despues, frac: despues / tope, nivel: nivelDe(despues / tope), exceso: Math.max(0, despues - tope), prioridad: prioridadDe(d, cat) };
     }
-    if (d.presupuesto > 0) {
+    const pres = presupuestoDe(d, a, m);
+    if (pres > 0) {
       const antes = totales(lista).gastos, despues = antes + importe;
-      r.presupuesto = { tope: d.presupuesto, antes, despues, frac: despues / d.presupuesto, nivel: nivelDe(despues / d.presupuesto), exceso: Math.max(0, despues - d.presupuesto) };
+      r.presupuesto = { tope: pres, antes, despues, frac: despues / pres, nivel: nivelDe(despues / pres), exceso: Math.max(0, despues - pres) };
     }
     return r.categoria || r.presupuesto ? r : null;
   }
@@ -331,7 +377,8 @@ const L = (() => {
   // ───────── "Te quedan X € · Y € al día" ─────────
   // Lo que queda del presupuesto, descontando los fijos y cuotas que aún llegarán este mes.
   function disponible(d, a, m) {
-    if (!(d.presupuesto > 0)) return null;
+    const pres = presupuestoDe(d, a, m);
+    if (!(pres > 0)) return null;
     const lista = movimientosMes(d, a, m);
     const gastado = totales(lista).gastos;
     const clave = claveMes(a, m);
@@ -346,7 +393,8 @@ const L = (() => {
       if (e.pendiente + e.acumulado <= 0) continue;
       if (!(p.pagos || []).some((pg) => pg.fecha.startsWith(clave))) { pendientes += p.cuota; detallePendientes.push(p.nombre); }
     }
-    const restante = d.presupuesto - gastado - pendientes - huchas;
+    for (const f of futurosMes(d, a, m)) { pendientes += f.importe; detallePendientes.push(f.concepto); }
+    const restante = pres - gastado - pendientes - huchas;
     const dia = diaHoySi(a, m);
     const total = diasMes(a, m);
     const dias = dia ? total - dia + 1 : (clave > claveMes(hoy().getFullYear(), hoy().getMonth() + 1) ? total : 0);
@@ -355,7 +403,18 @@ const L = (() => {
       if (t.prioridad !== "prescindible") continue;
       prescindibles = (prescindibles || 0) + Math.max(0, t.quedan);
     }
-    return { presupuesto: d.presupuesto, gastado, pendientes, huchas, detallePendientes, restante, dias, porDia: dias > 0 ? Math.max(0, Math.trunc(restante / dias)) : 0, prescindibles };
+    // Presupuesto semanal: lo que te toca de lunes a domingo (dentro de este mes), según lo que quedaba el lunes
+    let semana = null;
+    if (dia) {
+      const h = hoy(), dow = (h.getDay() + 6) % 7; // 0 = lunes
+      const lunes = Math.max(1, dia - dow), domingo = Math.min(total, dia - dow + 6);
+      const desde = fechaISO(a, m, lunes);
+      const gastadoSemana = lista.filter((x) => x.tipo === "gasto" && esVariable(x) && x.fecha >= desde).reduce((s, x) => s + x.importe, 0);
+      const diasDesdeLunes = total - lunes + 1, diasSemana = domingo - lunes + 1;
+      const asignado = Math.max(0, Math.trunc(((restante + gastadoSemana) * diasSemana) / diasDesdeLunes));
+      semana = { asignado, gastado: gastadoSemana, quedan: asignado - gastadoSemana, desde: lunes, hasta: domingo };
+    }
+    return { presupuesto: pres, especial: pres !== (d.presupuesto || 0), gastado, pendientes, huchas, detallePendientes, restante, dias, porDia: dias > 0 ? Math.max(0, Math.trunc(restante / dias)) : 0, prescindibles, semana };
   }
 
   // ───────── Progreso: meses cumpliendo ─────────
@@ -364,8 +423,9 @@ const L = (() => {
   function mesCumplido(d, a, m) {
     const lista = movimientosMes(d, a, m);
     const hayTopes = Object.values(d.topes || {}).some((t) => t > 0);
-    if (!lista.length || (!(d.presupuesto > 0) && !hayTopes)) return null;
-    if (d.presupuesto > 0 && totales(lista).gastos > d.presupuesto) return false;
+    const pres = presupuestoDe(d, a, m);
+    if (!lista.length || (!(pres > 0) && !hayTopes)) return null;
+    if (pres > 0 && totales(lista).gastos > pres) return false;
     return !estadoTopes(d, a, m).some((t) => t.nivel === "pasado");
   }
   function racha(d) {
@@ -394,7 +454,7 @@ const L = (() => {
     const p = prevision(d, a, m);
     return {
       a, m, ingresos: t.ingresos, gastos: t.gastos, ahorro: t.ingresos - t.gastos,
-      presupuesto: d.presupuesto || 0, cumplido: mesCumplido(d, a, m),
+      presupuesto: presupuestoDe(d, a, m), cumplido: mesCumplido(d, a, m),
       topesCumplidos: topes.filter((x) => x.nivel !== "pasado").length, topesTotal: topes.length,
       mayor: porCat.length ? { cat: porCat[0][0], importe: porCat[0][1] } : null,
       vsMedia: p.mediaGasto > 0 ? Math.round((t.gastos - p.mediaGasto) * 100 / p.mediaGasto) : null,
@@ -662,7 +722,7 @@ const L = (() => {
   // Une sin duplicar (por identificador). Lo borrado en un dispositivo no se borra en el otro.
   function combinar(d, otro) {
     otro = normalizar(JSON.parse(JSON.stringify(otro)));
-    const n = { movimientos: 0, fijos: 0, prestamos: 0, objetivos: 0, compartidos: 0, personas: 0, liquidaciones: 0, cuentas: 0, transferencias: 0 };
+    const n = { movimientos: 0, fijos: 0, prestamos: 0, objetivos: 0, compartidos: 0, personas: 0, liquidaciones: 0, cuentas: 0, transferencias: 0, futuros: 0 };
     const unir = (lista, nuevos, clave, alUnir) => {
       const mapa = new Map(lista.map((x) => [x.id, x]));
       for (const x of nuevos) {
@@ -691,6 +751,8 @@ const L = (() => {
     const reglas = new Set(d.reglas.map((r) => normal(r.texto)));
     for (const r of otro.reglas) if (!reglas.has(normal(r.texto))) d.reglas.push(r);
     if (!(d.presupuesto > 0) && otro.presupuesto > 0) d.presupuesto = otro.presupuesto;
+    for (const k of ["presupuestosMes", "notasMes"]) for (const [c, v] of Object.entries(otro[k] || {})) if (!(c in d[k])) d[k][c] = v;
+    unir(d.futuros, otro.futuros || [], "futuros");
     return n;
   }
 
@@ -736,7 +798,7 @@ const L = (() => {
   function balancePeriodos(d, modo, anio) {
     const t = hoy(), actual = claveMes(t.getFullYear(), t.getMonth() + 1);
     const porMes = new Map(); // "AAAA-MM" → [ingresos, gastos, nº]
-    for (const m of d.movimientos) {
+    for (const m of contables(d.movimientos)) {
       const k = m.fecha.slice(0, 7);
       const v = porMes.get(k) || [0, 0, 0];
       if (m.tipo === "ingreso") v[0] += m.importe; else v[1] += m.importe;
@@ -1086,9 +1148,10 @@ const L = (() => {
     partes.push({ clave: "ahorro", nombre: "Ahorro", max: 30, puntos: Math.round(lim(tasa / 0.2) * 30),
       texto: t.ingresos > 0 ? `Ahorras el ${Math.round(tasa * 100)} % de lo que ingresas (objetivo: 20 %).` : "Apunta tus ingresos para medir cuánto ahorras." });
     // 2. Presupuesto
-    if (d.presupuesto > 0) {
-      const exceso = Math.max(0, t.gastos - d.presupuesto);
-      partes.push({ clave: "presupuesto", nombre: "Presupuesto", max: 15, puntos: Math.round(15 * lim(1 - (exceso / d.presupuesto) * 2)),
+    const pres = presupuestoDe(d, a, m);
+    if (pres > 0) {
+      const exceso = Math.max(0, t.gastos - pres);
+      partes.push({ clave: "presupuesto", nombre: "Presupuesto", max: 15, puntos: Math.round(15 * lim(1 - (exceso / pres) * 2)),
         texto: exceso ? `Te pasaste ${euros(exceso)} del presupuesto.` : "Dentro del presupuesto." });
     } else partes.push({ clave: "presupuesto", nombre: "Presupuesto", max: 15, puntos: 7, texto: "Pon un presupuesto mensual para sumar puntos aquí." });
     // 3. Topes por categoría
@@ -1169,7 +1232,7 @@ const L = (() => {
       a, m, clave, numero: clave, ingresos: t.ingresos, gastos: t.gastos, ahorro: t.ingresos - t.gastos,
       tasa: t.ingresos > 0 ? Math.round(((t.ingresos - t.gastos) * 100) / t.ingresos) : null,
       saldoInicial: conCuentas ? saldos(d, finAnterior).total : null, saldoFinal: conCuentas ? saldos(d, fin).total : null,
-      filas, presupuesto: d.presupuesto || 0, cumplido: mesCumplido(d, a, m),
+      filas, presupuesto: presupuestoDe(d, a, m), cumplido: mesCumplido(d, a, m),
       topesCumplidos: topes.filter((x) => x.nivel !== "pasado").length, topesTotal: topes.length,
       indice: indiceSigma(d, a, m), movimientos: lista.length,
     };
@@ -1299,6 +1362,75 @@ const L = (() => {
     return mod;
   }
 
+  // ───────── Comparar dos meses ─────────
+  function compararMeses(d, a1, m1, a2, m2, hastaDia = 31) {
+    const suma = (a, m) => {
+      const r = { gastos: 0, ingresos: 0, cat: {} };
+      for (const x of movimientosMes(d, a, m)) {
+        if (+x.fecha.slice(8) > hastaDia) continue;
+        if (x.tipo === "ingreso") r.ingresos += x.importe;
+        else { r.gastos += x.importe; r.cat[x.categoria] = (r.cat[x.categoria] || 0) + x.importe; }
+      }
+      return r;
+    };
+    const A = suma(a1, m1), B = suma(a2, m2);
+    const cats = [...new Set([...Object.keys(A.cat), ...Object.keys(B.cat)])]
+      .map((c) => ({ categoria: c, a: A.cat[c] || 0, b: B.cat[c] || 0, dif: (A.cat[c] || 0) - (B.cat[c] || 0) }))
+      .sort((x, y) => Math.abs(y.dif) - Math.abs(x.dif));
+    return { a: A, b: B, dif: A.gastos - B.gastos, pct: B.gastos ? Math.round(((A.gastos - B.gastos) * 100) / B.gastos) : null, cats };
+  }
+
+  // ───────── ¿Ya lo habías apuntado? (mismo día, mismo importe y concepto parecido) ─────────
+  function posibleRepetido(d, concepto, importe, fecha, tipo, excluirId) {
+    if (!(importe > 0) || !fecha) return null;
+    const c = normal(concepto || "");
+    return d.movimientos.find((x) => x.id !== excluirId && x.fecha === fecha && x.importe === importe && x.tipo === tipo &&
+      (!c || !normal(x.concepto) || normal(x.concepto).includes(c) || c.includes(normal(x.concepto)))) || null;
+  }
+
+  // ───────── Modo demostración: datos inventados (nada se guarda) ─────────
+  function datosDemo() {
+    const d = datosNuevos();
+    const h = hoy(), A = h.getFullYear(), M = h.getMonth() + 1;
+    d.presupuesto = 120000;
+    d.topes = { Ocio: 12000, Ropa: 8000 };
+    d.cuentas = [{ id: "banco", nombre: "Banco", tipo: "banco", saldoInicial: 245000 }, { id: "efectivo", nombre: "Efectivo", tipo: "efectivo", saldoInicial: 52000 }];
+    d.fijos = [
+      { id: "f1", concepto: "Alquiler", categoria: "Casa", importe: 55000, tipo: "gasto", dia: 1, auto: true, hechos: [] },
+      { id: "f2", concepto: "Nómina", categoria: "Ingresos", importe: 165000, tipo: "ingreso", dia: 1, auto: true, hechos: [] },
+      { id: "f3", concepto: "Gimnasio", categoria: "Salud", importe: 3500, tipo: "gasto", dia: 5, auto: true, hechos: [] },
+      { id: "f4", concepto: "Spotify", categoria: "Suscripciones", importe: 1099, tipo: "gasto", dia: 12, auto: true, hechos: [] },
+    ];
+    for (const f of d.fijos) f.desde = claveMes(...sumarMeses(A, M, -4));
+    for (const c of d.cuentas) c.fechaInicial = fechaISO(...sumarMeses(A, M, -4), 1);
+    const tipos = [["Mercadona", "Comida", 3200, 6500], ["Café", "Comida", 150, 320], ["Bus", "Transporte", 150, 150], ["Gasolina", "Transporte", 3500, 5500],
+      ["Cine", "Ocio", 800, 1400], ["Cena con amigos", "Ocio", 1800, 3600], ["Farmacia", "Salud", 600, 1800], ["Libros", "Estudios", 1500, 3500], ["Zapatillas", "Ropa", 4500, 7900]];
+    let semilla = 7;
+    const azar = () => (semilla = (semilla * 16807) % 2147483647) / 2147483647;
+    for (let k = 4; k >= 0; k--) {
+      const [a, m] = sumarMeses(A, M, -k);
+      const tope = k === 0 ? h.getDate() : diasMes(a, m);
+      for (const f of d.fijos) if (f.dia <= tope) anotarFijo(d, f, a, m);
+      for (let dd = 1; dd <= tope; dd++) {
+        const n = azar() < 0.55 ? 1 : azar() < 0.3 ? 2 : 0;
+        for (let j = 0; j < n; j++) {
+          const [con, cat, min, max] = tipos[Math.floor(azar() * tipos.length)];
+          d.movimientos.push({ id: nuevoID(), fecha: fechaISO(a, m, dd), concepto: con, categoria: cat, importe: Math.round((min + azar() * (max - min)) / 5) * 5, tipo: "gasto", cuenta: azar() < 0.1 ? "efectivo" : undefined });
+        }
+      }
+    }
+    for (const x of d.movimientos) if (!x.cuenta) delete x.cuenta;
+    d.objetivos = [
+      { id: "o1", nombre: "Viaje a Roma", meta: 90000, fecha: claveMes(...sumarMeses(A, M, 6)), creado: fechaISO(...sumarMeses(A, M, -4), 1), aportaciones: [{ id: "a1", fecha: fechaISO(...sumarMeses(A, M, -3), 2), importe: 15000 }, { id: "a2", fecha: fechaISO(...sumarMeses(A, M, -1), 2), importe: 20000 }] },
+      { id: "o2", nombre: "Ordenador nuevo", meta: 60000, fecha: claveMes(...sumarMeses(A, M, -1)), creado: fechaISO(...sumarMeses(A, M, -4), 1), aportaciones: [{ id: "a3", fecha: fechaISO(...sumarMeses(A, M, -2), 3), importe: 60000 }] },
+    ];
+    d.futuros = [{ id: "fu1", concepto: "Matrícula", categoria: "Estudios", importe: 45000, mes: claveMes(...sumarMeses(A, M, 2)), pagado: null }];
+    d.cierres = [];
+    for (let k = 1; k <= 4; k++) d.cierres.push(claveMes(...sumarMeses(A, M, -k)));
+    d.resumenVisto = claveMes(...sumarMeses(A, M, -1));
+    return normalizar(d);
+  }
+
   return {
     fijarHoy, hoy, NUM_COLORES, CAT_PRESTAMOS, MESES, categoriasPorDefecto, datosNuevos, normalizar, nuevoID,
     aCentimos, aTexto, euros, eurosRedondo, conSigno, claveMes, diasMes, sumarMeses, iso, hoyISO, fechaISO, fechaES, fechaLarga,
@@ -1310,6 +1442,7 @@ const L = (() => {
     tocaEnMes, fijosDelMes, proximaFecha, esSuscripcion, suscripciones, TIPOS_CUENTA, cuentaDe, saldoCuenta, saldos, deudaA, patrimonio, historialPatrimonio,
     gastoMedioMensual, actualizarColchon, renovarHucha, huchasPendientesMes, gastoInusual, regla503020, indiceSigma, sobranteMes, repartoSobrante,
     fijosSinAnotar, estadoCuentas, etiquetasDe, resumenEtiquetas, exportarCSV, codigoQR, MAX_ARCHIVO, MAX_FILAS,
+    calcular, contables, presupuestoDe, futurosMes, pagarFuturo, compararMeses, posibleRepetido, datosDemo,
   };
 })();
 

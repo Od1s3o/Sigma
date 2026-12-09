@@ -7,6 +7,15 @@
 
 const $ = (sel) => document.querySelector(sel);
 
+// Los elementos vacíos (null, undefined o false) se ignoran al añadir hijos:
+// así nunca aparece la palabra «null» escrita en pantalla.
+for (const fn of ["append", "prepend", "replaceChildren"]) {
+  const original = Element.prototype[fn];
+  Element.prototype[fn] = function (...x) {
+    return original.apply(this, x.flat(Infinity).filter((y) => y != null && y !== false));
+  };
+}
+
 // Crea elementos HTML de forma segura: el texto nunca se interpreta como código
 function h(tag, props = {}, ...hijos) {
   const el = document.createElement(tag);
@@ -70,6 +79,7 @@ const RUTAS = {
   cafe: "M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 9h2a2 2 0 0 1 0 4h-2M8 2v3M12 2v3", regalo: "M4 11h16v10H4zM2 7h20v4H2zM12 7v14M12 7C10 3 7 3 7 5s3 2 5 2zM12 7c2-4 5-4 5-2s-3 2-5 2z",
   libro: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5", avion: "M2 16l20-8-7 13-3-6zM12 15l10-7",
   pesa: "M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11",
+  repetir: "M17 2l3 3-3 3M3 11V9a4 4 0 0 1 4-4h13M7 22l-3-3 3-3M21 13v2a4 4 0 0 1-4 4H4", bandera: "M5 21V4M5 4h11l-2 4 2 4H5",
 };
 function icono(nombre, grosor = 1.9) {
   const e = s("svg", { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": nombre === "mas" ? 3.2 : grosor, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
@@ -90,13 +100,14 @@ const COLOR_NIVEL = { ok: null, cerca: "var(--ocre)", pasado: "var(--terracota)"
 // ═════════════════════════ Estado ═════════════════════════
 
 let D = null; // datos: movimientos, fijos, préstamos, metas…
-let AJ = { tema: "auto", tono: "oro", acabado: "billete", noirPuro: false, graficos: false, pin: false, instalarVisto: false, nombre: "", saludo: true, privado: false }; // ajustes de este dispositivo
+let AJ = { tema: "auto", tono: "oro", acabado: "billete", noirPuro: false, graficos: false, op: {}, texto: "normal", pin: false, instalarVisto: false, nombre: "", saludo: true, privado: false }; // ajustes de este dispositivo
 const t0 = L.hoy();
-function filtroVacio() { return { tipo: "todos", prioridad: "todas", categoria: "", semana: false, etiqueta: "", todos: false, min: null, max: null, desde: "", hasta: "" }; }
+function filtroVacio() { return { tipo: "todos", prioridad: "todas", categoria: "", semana: false, etiqueta: "", todos: false, min: null, max: null, desde: "", hasta: "", revisar: false }; }
 const est = {
   pagina: "mes", sub: null, anio: t0.getFullYear(), mes: t0.getMonth() + 1, anioVista: t0.getFullYear(), buscar: "",
   filtro: filtroVacio(),
   sellos: new Set(), // metas cuyo sello ya se ha animado en esta sesión
+  seleccion: null, orden: "fecha", carteraAbierta: false, demo: null, cifraPrev: null,
 };
 const esMesActual = (a, m) => a === L.hoy().getFullYear() && m === L.hoy().getMonth() + 1;
 const nombreMes = (a, m) => `${L.MESES[m - 1]} ${a}`;
@@ -136,6 +147,7 @@ async function descifrar(paquete, secreto) {
 
 let colaGuardado = Promise.resolve();
 function guardar() {
+  if (est.demo) return Promise.resolve(); // modo demostración: nada se guarda
   const copia = JSON.parse(JSON.stringify(D));
   colaGuardado = colaGuardado.then(async () => {
     try {
@@ -230,21 +242,25 @@ function interruptor(etiqueta, activo, alCambiar) {
 }
 // Chips de categoría (+ crear una nueva)
 function selectorCategoria(actual, alElegir, { sinIngresos = false } = {}) {
-  const cont = h("div", { class: "chips", role: "radiogroup", "aria-label": "Categoría" });
+  // Cuadrícula de iconos: se elige más rápido con el pulgar
+  const cont = h("div", { class: "rejilla-cat", role: "radiogroup", "aria-label": "Categoría" });
   const pintar = () => {
     cont.replaceChildren();
     for (const c of D.categorias) {
       if (sinIngresos && c === "Ingresos") continue;
-      cont.append(h("button", { type: "button", role: "radio", "aria-checked": String(c === actual), class: "chip" + (c === actual ? " elegido" : ""), onclick: () => { actual = c; alElegir(c); pintar(); } },
-        h("span", { class: "punto", style: { background: c === actual ? "currentColor" : colorCat(c) } }), c));
+      const ic = iconoCat(c);
+      const circulo = h("i", { "aria-hidden": "true" }, ic ? icono(ic, 2) : (c[0] || "?").toUpperCase());
+      circulo.style.background = colorCat(c);
+      cont.append(h("button", { type: "button", role: "radio", "aria-checked": String(c === actual), class: c === actual ? "elegido" : "", onclick: () => { actual = c; alElegir(c); pintar(); } },
+        circulo, h("span", { text: c })));
     }
-    const nueva = h("button", { type: "button", class: "chip", onclick: () => {
-      const input = h("input", { type: "text", placeholder: "Nombre", enterkeyhint: "done", style: { height: "38px", fontSize: "16px", width: "170px", borderRadius: "19px" } });
+    const nueva = h("button", { type: "button", class: "nueva", onclick: () => {
+      const input = h("input", { type: "text", placeholder: "Nombre", enterkeyhint: "done", style: { height: "44px", fontSize: "16px", gridColumn: "1 / -1" } });
       const ok = () => { const n = input.value.trim(); if (n) { actual = L.asegurarCategoria(D, n); alElegir(actual); } pintar(); };
       input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ok(); } });
       input.addEventListener("blur", ok);
       nueva.replaceWith(input); input.focus();
-    } }, icono("plus"), "Nueva");
+    } }, h("i", { "aria-hidden": "true" }, icono("plus", 2)), h("span", { text: "Nueva" }));
     cont.append(nueva);
   };
   pintar();
@@ -285,7 +301,9 @@ function render() {
   const paginas = { mes: paginaMes, fijos: paginaFijos, metas: paginaMetas, anio: paginaAnio, mas: paginaMas };
   const subs = { prestamos: subPrestamos, categorias: subCategorias, reglas: subReglas, logros: subLogros, compartidos: subCompartidos, cuentas: subCuentas, etiquetas: subEtiquetas };
   if (est.pagina === "metas" && !est.sub) L.actualizarColchon(D);
+  if (est.pagina !== "mes" || est.sub) quitarCabeceraFija();
   (est.sub ? subs[est.sub] : paginas[est.pagina])(c);
+  pintarFab(); pintarBarraSeleccion();
   window.scrollTo(0, scroll);
 }
 function cabeza(titulo, pequeno, ...acciones) {
@@ -303,21 +321,27 @@ function paginaMes(c) {
 
   const actual = esMesActual(anio, mes);
   const sal = saludo();
-  c.append(h("div", { class: "cab-mes" },
-    h("div", { style: { minWidth: "0" } }, sal ? h("div", { class: "saludo", text: sal }) : null,
-      h("div", { class: "titulo-mes" },
-        h("button", { class: "flecha", "aria-label": "Mes anterior", onclick: () => cambiarMes(-1) }, icono("izq")),
-        h("h1", { style: { font: "inherit", margin: "0" } }, L.MESES[mes - 1], h("small", { text: String(anio) })),
-        h("button", { class: "flecha", "aria-label": "Mes siguiente", onclick: () => cambiarMes(1) }, icono("der")),
-        actual ? null : h("button", { class: "pastilla neutra", style: { marginLeft: "6px" }, text: "Hoy", onclick: () => { const t = L.hoy(); est.anio = t.getFullYear(); est.mes = t.getMonth() + 1; render(); } }))),
-    h("span", { class: "hueco", style: { flex: "1" } }), botonPrivado(),
-    h("button", { class: "icono-btn", "aria-label": "Añadir movimiento", onclick: () => hojaMovimiento() }, icono("plus", 2.2))));
+  const titulo = op("carrusel") ? carruselMeses() : h("div", { class: "titulo-mes" },
+    h("button", { class: "flecha", "aria-label": "Mes anterior", onclick: () => cambiarMes(-1) }, icono("izq")),
+    h("h1", { style: { font: "inherit", margin: "0" } }, L.MESES[mes - 1], h("small", { text: String(anio) })),
+    h("button", { class: "flecha", "aria-label": "Mes siguiente", onclick: () => cambiarMes(1) }, icono("der")),
+    actual ? null : h("button", { class: "pastilla neutra", style: { marginLeft: "6px" }, text: "Hoy", onclick: () => { const t = L.hoy(); est.anio = t.getFullYear(); est.mes = t.getMonth() + 1; render(); } }));
+  const cab = h("div", { class: "cab-mes" + (op("carrusel") ? " con-carrusel" : "") },
+    avatar(),
+    h("div", { style: { minWidth: "0", flex: "1" } }, sal ? h("div", { class: "saludo", text: sal }) : null, op("carrusel") ? null : titulo),
+    botonPrivado(),
+    h("button", { class: "icono-btn", "aria-label": "Añadir movimiento", onclick: () => hojaMovimiento() }, icono("plus", 2.2)));
+  c.append(cab);
+  if (op("carrusel")) c.append(titulo);
+  prepararCabeceraFija(cab, `${L.MESES[mes - 1]} ${anio}`, p.momento === 0 && dis ? dis.restante : null);
 
   const izq = h("div"), der = h("div");
   c.append(h("div", { class: "columnas" }, izq, der));
 
-  // ── La tarjeta y los botones de acción ──
-  const heroe = h("div", { class: "bloque" }, tarjetaMes(p, dis, anio, mes), accionesMes(anio, mes));
+  // ── La tarjeta (con la cartera de cuentas detrás, si la eliges) y los botones de acción ──
+  const tarjeta = tarjetaMes(p, dis, anio, mes);
+  const heroe = h("div", { class: "bloque" }, op("cartera") && D.cuentas.length > 1 && p.momento === 0 ? cartera(tarjeta) : tarjeta, accionesMes(anio, mes));
+  if (op("metaAhorro")) heroe.append(h("div", { class: "zen-oculto", style: { marginTop: "12px" } }, bloqueMetaAhorro(p)));
   // Avisos de topes (solo el mes en curso)
   if (p.momento === 0) {
     const avisos = [];
@@ -328,18 +352,22 @@ function paginaMes(c) {
     }
     if (avisos.length) heroe.append(h("div", { class: "avisos" }, avisos.slice(0, 4).map(([cl, t1, t2]) =>
       h("button", { class: "aviso-tope " + cl, onclick: () => irA("metas") }, icono("aviso"), h("span", {}, t1, h("span", { class: "t2", text: t2 }))))));
-    heroe.append(...notasMes());
+    heroe.append(...notasFuturos(), ...notasMes());
+    const porRevisar = op("revisar") ? D.movimientos.filter((m) => m.revisar).length : 0;
+    if (porRevisar) heroe.append(h("button", { class: "nota-aviso", onclick: () => { est.filtro.revisar = true; est.filtro.todos = true; render(); } }, icono("bandera"),
+      h("span", {}, h("b", { text: porRevisar === 1 ? "Tienes 1 movimiento por revisar" : `Tienes ${porRevisar} movimientos por revisar` }), h("span", { class: "t2", text: "Toca para verlos" }))));
   }
   izq.append(heroe);
-  if (!esInstalada() && !AJ.instalarVisto) izq.append(tarjetaInstalar(true));
+  if (!esInstalada() && !AJ.instalarVisto) izq.append(h("div", { class: "zen-oculto" }, tarjetaInstalar(true)));
+  if (op("notasMes")) izq.append(h("div", { class: "bloque zen-oculto" }, bloqueNotaMes(anio, mes)));
 
   // ── Día a día ──
-  izq.append(h("div", { class: "bloque" }, h("div", { class: "sub", style: { display: "flex", justifyContent: "space-between", fontWeight: "700" } },
+  izq.append(h("div", { class: "bloque zen-oculto" }, h("div", { class: "sub", style: { display: "flex", justifyContent: "space-between", fontWeight: "700" } },
     h("span", { text: "Gasto del día a día (sin fijos)" }), actual ? h("span", { text: `Hoy, ${L.hoy().getDate()}` }) : null), tiraDias(anio, mes)));
 
   // ── Cifras del mes ──
   const ahorroPrev = p.ingresos - p.gastoPrevisto;
-  izq.append(h("div", { class: "bloque caja estad" },
+  izq.append(h("div", { class: "bloque caja estad zen-oculto" },
     h("div", {}, h("span", { class: "e", text: "Ingresos" }), h("span", { class: "v verde", text: L.euros(p.ingresoReal) })),
     h("div", {}, h("span", { class: "e", text: "Gastos" }), h("span", { class: "v", text: L.euros(p.gastoReal) })),
     p.momento === -1 ? h("div", {}, h("span", { class: "e", text: "Ahorro" }), h("span", { class: "v" + (p.ingresoReal - p.gastoReal < 0 ? " terracota" : ""), text: L.conSigno(p.ingresoReal - p.gastoReal) }))
@@ -354,25 +382,28 @@ function paginaMes(c) {
     rap.append(h("button", { class: "chip" + (hecho ? " hecho" : ""), onclick: () => anadirRapido(f) }, hecho ? icono("check") : h("span", { class: "punto", style: { background: colorCat(f.categoria) } }),
       `${f.concepto} · ${f.tipo === "ingreso" ? "+" : ""}${L.eurosRedondo(f.importe)}`));
   }
-  izq.append(h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Añadir rápido" }), campoApuntar(), rap));
+  izq.append(h("div", { class: "bloque zen-oculto" }, h("h2", { class: "titulo", text: "Añadir rápido" }), campoApuntar(), rap));
   // lo que te deben (o debes) los amigos, si hay algo pendiente
   const tc = L.totalesCompartidos(D);
-  if (tc.meDeben || tc.debo) izq.append(h("button", { class: "bloque caja aviso-compartidos", onclick: () => irA("mas", "compartidos") }, icono("amigos"),
+  if (tc.meDeben || tc.debo) izq.append(h("button", { class: "bloque caja aviso-compartidos zen-oculto", onclick: () => irA("mas", "compartidos") }, icono("amigos"),
     h("span", {}, [tc.meDeben ? `Te deben ${L.euros(tc.meDeben)}` : null, tc.debo ? `debes ${L.euros(tc.debo)}` : null].filter(Boolean).join(" · ")), h("span", { class: "chev", style: { display: "flex", marginLeft: "auto" } }, icono("der"))));
 
   // ── En qué se va ──
-  der.append(bloqueCategorias(p));
+  const bc = bloqueCategorias(p); bc.classList.add("zen-oculto");
+  der.append(bc);
   const comp = bloqueAnioAnterior(anio, mes);
-  if (comp) der.append(comp);
+  if (comp) { comp.classList.add("zen-oculto"); der.append(comp); }
 
   // ── Movimientos ──
   const lista = h("div");
   const buscador = h("input", { type: "search", placeholder: "Buscar", value: est.buscar, enterkeyhint: "search", "aria-label": "Buscar movimientos" });
   buscador.addEventListener("input", () => { est.buscar = buscador.value; est.verHasta = 0; pintarMovimientos(lista); });
   const nf = filtrosActivos();
+  const ordenes = ["fecha", "importe", "categoria"];
   der.append(h("div", { class: "bloque" }, h("h2", { class: "titulo" }, "Movimientos", est.filtro.todos ? h("span", { class: "der", text: "todos los meses" }) : null),
     h("div", { class: "buscador" }, h("div", { class: "campo-buscar" }, icono("buscar"), buscador),
       h("button", { class: "redondo claro", "aria-label": "Filtros", onclick: hojaFiltros }, icono("filtro"))),
+    op("ordenar") ? h("div", { class: "ordenar" }, segmento(["Fecha", "Importe", "Categoría"], Math.max(0, ordenes.indexOf(est.orden)), (i) => { est.orden = ordenes[i]; pintarMovimientos(lista); }, "Ordenar por")) : null,
     nf.length ? h("div", { class: "filtros-activos" }, nf.map(([t, quitar]) => h("button", { class: "pastilla", onclick: () => { quitar(); render(); } }, t, icono("cerrar")))) : null,
     lista));
   pintarMovimientos(lista);
@@ -467,6 +498,7 @@ function filtrosActivos() {
   if (f.semana) r.push(["Últimos 7 días", () => (f.semana = false)]);
   if (f.etiqueta) r.push(["#" + f.etiqueta, () => (f.etiqueta = "")]);
   if (f.todos) r.push(["En todos los meses", () => (f.todos = false)]);
+  if (f.revisar) r.push(["Por revisar", () => (f.revisar = false)]);
   if (f.min != null || f.max != null) r.push([f.min != null && f.max != null ? `De ${L.eurosRedondo(f.min)} a ${L.eurosRedondo(f.max)}` : f.min != null ? `Desde ${L.eurosRedondo(f.min)}` : `Hasta ${L.eurosRedondo(f.max)}`, () => { f.min = null; f.max = null; }]);
   if (f.desde || f.hasta) r.push([f.desde && f.hasta ? `Del ${L.fechaES(f.desde)} al ${L.fechaES(f.hasta)}` : f.desde ? `Desde el ${L.fechaES(f.desde)}` : `Hasta el ${L.fechaES(f.hasta)}`, () => { f.desde = ""; f.hasta = ""; }]);
   return r;
@@ -477,13 +509,13 @@ function pintarMovimientos(cont) {
   const f = est.filtro;
   const hace7 = L.iso(new Date(L.hoy().getFullYear(), L.hoy().getMonth(), L.hoy().getDate() - 6));
   // En «todos los meses» se busca en todo el historial (del más reciente al más antiguo)
-  const base = f.todos ? [...D.movimientos].sort((x, y) => y.fecha.localeCompare(x.fecha) || y.id.localeCompare(x.id)) : L.movimientosMes(D, est.anio, est.mes);
-  const lista = base.filter((m) =>
+  const base = f.todos ? [...D.movimientos].sort((x, y) => y.fecha.localeCompare(x.fecha) || y.id.localeCompare(x.id)) : L.movimientosMes(D, est.anio, est.mes, true);
+  let lista = base.filter((m) =>
     (f.min == null || m.importe >= f.min) && (f.max == null || m.importe <= f.max) && (!f.desde || m.fecha >= f.desde) && (!f.hasta || m.fecha <= f.hasta) &&
     (!q || L.normal(m.concepto + " " + m.categoria + " " + (m.nota || "")).includes(q)) &&
     (f.tipo === "todos" || (f.tipo === "gastos") === (m.tipo === "gasto")) &&
     (f.prioridad === "todas" || (m.tipo === "gasto" && L.prioridadDe(D, m.categoria) === f.prioridad)) &&
-    (!f.categoria || m.categoria === f.categoria) && (!f.semana || m.fecha >= hace7) && (!f.etiqueta || L.etiquetasDe(m).includes(f.etiqueta)));
+    (!f.categoria || m.categoria === f.categoria) && (!f.semana || m.fecha >= hace7) && (!f.etiqueta || L.etiquetasDe(m).includes(f.etiqueta)) && (!f.revisar || m.revisar));
   cont.replaceChildren();
   // Buscando en un solo mes: atajo para buscar lo mismo en todos
   if (q && !f.todos) cont.append(h("button", { class: "pastilla busca-todo", onclick: () => { f.todos = true; render(); } }, icono("buscar"), `Buscar «${est.buscar.trim()}» en todos los meses`));
@@ -492,34 +524,72 @@ function pintarMovimientos(cont) {
       : estadoVacio("sigma", "Aún no hay movimientos", `Apunta tu primer gasto o ingreso de ${mesMin(est.mes)}.`, "Añadir movimiento", () => hojaMovimiento()));
     return;
   }
-  const totDia = {};
-  for (const m of lista) totDia[m.fecha] = (totDia[m.fecha] || 0) + (m.tipo === "ingreso" ? m.importe : -m.importe);
+  // cuánto suma cada movimiento en los totales (lo que «no cuenta» no suma; una devolución resta del gasto)
+  const valor = (m) => (m.noCuenta ? 0 : m.tipo === "ingreso" ? m.importe : -m.importe);
   // Al buscar o filtrar: cuántos hay y cuánto suman
   if (q || filtrosActivos().length) {
     let g = 0, i = 0;
-    for (const m of lista) m.tipo === "ingreso" ? (i += m.importe) : (g += m.importe);
+    for (const m of lista) { if (m.noCuenta) continue; if (m.tipo === "ingreso" && !m.devolucion) i += m.importe; else g += m.tipo === "ingreso" ? -m.importe : m.importe; }
     cont.append(h("div", { class: "resumen-busq" }, h("span", { text: `${lista.length} ${lista.length === 1 ? "movimiento" : "movimientos"}` }),
       h("span", { class: "num" }, g ? `gastos ${L.euros(g)}` : "", g && i ? " · " : "", i ? `ingresos ${L.euros(i)}` : "")));
   }
   const tope = est.verHasta || 200;
   const anioHoy = L.hoy().getFullYear();
   const hoyI = L.hoyISO(), ayer = L.iso(new Date(L.hoy().getFullYear(), L.hoy().getMonth(), L.hoy().getDate() - 1));
-  let dia = "", ul;
-  for (const m of lista.slice(0, tope)) {
-    if (m.fecha !== dia) {
-      dia = m.fecha;
-      cont.append(h("div", { class: "dia" }, h("span", { text: dia === hoyI ? "Hoy" : dia === ayer ? "Ayer" : L.fechaLarga(dia).replace(/^./, (x) => x.toUpperCase()) + (+dia.slice(0, 4) !== anioHoy ? ` de ${dia.slice(0, 4)}` : "") }),
-        h("span", { class: "num tot-dia", text: totDia[dia] < 0 ? "−" + L.euros(-totDia[dia]) : L.conSigno(totDia[dia]) })));
-      ul = h("div", { class: "lista" }); cont.append(ul);
-    }
+  const sel = est.seleccion;
+  const fila = (m) => {
     const ing = m.tipo === "ingreso";
-    ul.append(h("button", { class: "item", onclick: () => { const g = m.compartido && D.compartidos.find((x) => x.id === m.compartido); if (g) hojaCompartido(g); else hojaMovimiento(m); } },
+    const marcado = sel && sel.has(m.id);
+    const extra = (m.fijo ? " · fijo" : m.prestamo ? " · préstamo" : m.compartido ? " · compartido" : m.futuro ? " · futuro" : "") + (m.devolucion ? " · devolución" : "") + (m.noCuenta ? " · no cuenta" : "");
+    const b = h("button", { class: "item" + (m.noCuenta ? " no-cuenta" : "") + (marcado ? " marcado" : ""), "aria-pressed": sel ? String(!!marcado) : null,
+      onclick: () => { if (b.dataset.sinClick) return; abrirMovimiento(m); } },
+      sel ? h("span", { class: "check-sel" + (marcado ? " si" : "") }, marcado ? icono("check", 2.6) : null) : null,
       insigniaCat(m.categoria),
-      h("span", { class: "medio" }, h("div", { class: "t1", text: m.concepto }), h("div", { class: "t2" }, m.categoria + (m.fijo ? " · fijo" : m.prestamo ? " · préstamo" : m.compartido ? " · compartido" : "") + (D.cuentas.length > 1 ? " · " + ((D.cuentas.find((x) => x.id === L.cuentaDe(D, m)) || {}).nombre || "") : ""),
-        L.etiquetasDe(m).filter((e) => !m.concepto.toLowerCase().includes("#" + e)).slice(0, 2).map((e) => h("span", { class: "etiqueta-chip", text: "#" + e })))),
-      importeEl((ing ? "+" : "−") + L.euros(m.importe), ing ? "verde" : "")));
+      h("span", { class: "medio" }, h("div", { class: "t1" }, m.concepto, op("revisar") && m.revisar ? h("span", { class: "bandera" }, icono("bandera", 2.2)) : null),
+        h("div", { class: "t2" }, m.categoria + extra + (D.cuentas.length > 1 ? " · " + ((D.cuentas.find((x) => x.id === L.cuentaDe(D, m)) || {}).nombre || "") : ""),
+          L.etiquetasDe(m).filter((e) => !m.concepto.toLowerCase().includes("#" + e)).slice(0, 2).map((e) => h("span", { class: "etiqueta-chip", text: "#" + e })))),
+      importeEl((ing ? "+" : "−") + L.euros(m.importe), ing ? "verde" : ""));
+    return sel ? b : deslizable(b, m);
+  };
+  // Ordenar por importe: lista plana, de mayor a menor
+  if (est.orden === "importe" && op("ordenar")) {
+    const ul = h("div", { class: "lista" });
+    for (const m of [...lista].sort((a, b) => b.importe - a.importe).slice(0, tope)) ul.append(fila(m));
+    cont.append(ul);
+  } else if (est.orden === "categoria" && op("ordenar")) {
+    // Por categoría: un grupo por categoría con su total
+    const grupos = new Map();
+    for (const m of lista) { if (!grupos.has(m.categoria)) grupos.set(m.categoria, []); grupos.get(m.categoria).push(m); }
+    const orden = [...grupos.entries()].map(([c, ms]) => [c, ms, ms.reduce((s, m) => s + valor(m), 0)]).sort((a, b) => a[2] - b[2]);
+    for (const [c, ms, tot] of orden) {
+      cont.append(h("div", { class: "dia" }, h("span", { text: c }), h("span", { class: "num tot-dia", text: tot < 0 ? "−" + L.euros(-tot) : L.conSigno(tot) })));
+      cont.append(h("div", { class: "lista" }, ms.slice(0, tope).map(fila)));
+    }
+  } else {
+    // Por fecha (lo normal): por días, con separadores de semana y el total de cada día
+    const totDia = {}, totSem = {};
+    for (const m of lista) { totDia[m.fecha] = (totDia[m.fecha] || 0) + valor(m); const k = +lunesDe(m.fecha); totSem[k] = (totSem[k] || 0) + valor(m); }
+    let dia = "", semana = null, ul;
+    for (const m of lista.slice(0, tope)) {
+      if (m.fecha !== dia) {
+        dia = m.fecha;
+        const lun = lunesDe(dia);
+        if (+lun !== semana) {
+          semana = +lun;
+          const ts = totSem[semana];
+          cont.append(h("div", { class: "sep-sem" }, h("span", { text: etiquetaSemana(lun) }), h("b", { class: "num", text: ts < 0 ? "−" + L.euros(-ts) : L.conSigno(ts) })));
+        }
+        cont.append(h("div", { class: "dia" }, h("span", { text: dia === hoyI ? "Hoy" : dia === ayer ? "Ayer" : L.fechaLarga(dia).replace(/^./, (x) => x.toUpperCase()) + (+dia.slice(0, 4) !== anioHoy ? ` de ${dia.slice(0, 4)}` : "") }),
+          h("span", { class: "num tot-dia", text: totDia[dia] < 0 ? "−" + L.euros(-totDia[dia]) : L.conSigno(totDia[dia]) })));
+        ul = h("div", { class: "lista" }); cont.append(ul);
+      }
+      ul.append(fila(m));
+    }
   }
   if (lista.length > tope) cont.append(h("button", { class: "boton", style: { marginTop: "12px" }, text: `Ver ${Math.min(200, lista.length - tope)} más (quedan ${lista.length - tope})`, onclick: () => { est.verHasta = tope + 200; pintarMovimientos(cont); } }));
+  if (!sel && esTactil() && !AJ.pistaGestos && lista.length) {
+    cont.append(h("p", { class: "sub pista-gestos", text: "Truco: desliza un movimiento a la izquierda para borrarlo, a la derecha para repetirlo hoy, o mantenlo pulsado para elegir varios." }));
+  }
 }
 
 function hojaFiltros() {
@@ -590,15 +660,31 @@ function hojaMovimiento(mov, previo) {
     const cats = selectorCategoria(categoria, (c) => { categoria = c; categoriaTocada = true; actualizarAviso(); });
     const nota = h("textarea", { rows: "2", placeholder: "Opcional. Usa #etiquetas: #viaje-roma", value: mov ? mov.nota || "" : (previo && previo.nota) || "" });
     const selCuenta = D.cuentas.length > 1 ? selectorCuenta(mov ? L.cuentaDe(D, mov) : previo && previo.cuenta) : null;
-    const avisoRaro = h("div", { class: "aviso-vivo", "aria-live": "polite" });
+    const avisoRaro = h("div", { class: "aviso-vivo plegable", "aria-live": "polite" });
+    const avisoRep = h("div", { class: "aviso-vivo plegable", "aria-live": "polite" });
+    let devolucion = !!(mov && mov.devolucion), noCuenta = !!(mov && mov.noCuenta), revisar = !!(mov && mov.revisar);
+    const intDevol = h("div", {}, interruptor("Es una devolución", devolucion, (v) => {
+      devolucion = v;
+      if (v && categoria === "Ingresos") { categoria = D.categorias.find((c) => c !== "Ingresos"); cats.elegir(categoria); }
+      if (!v && !editando) { categoria = L.asegurarCategoria(D, "Ingresos"); cats.elegir(categoria); }
+    }), h("p", { class: "sub", style: { margin: "2px 0 0" }, text: "Te devuelven algo que compraste: resta del gasto de su categoría en vez de contar como ingreso." }));
+    intDevol.hidden = tipo !== "ingreso";
+    const opcionesMov = h("div", { class: "caja opciones-mov" }, intDevol,
+      h("div", {}, interruptor("No contar en el presupuesto", noCuenta, (v) => (noCuenta = v)), h("p", { class: "sub", style: { margin: "2px 0 0" }, text: "Queda apuntado, pero no baja lo que te queda ni sale en las estadísticas (p. ej., un gasto de trabajo que te devuelven)." })),
+      op("revisar") ? interruptor("Marcar para revisar", revisar, (v) => (revisar = v)) : null);
 
     function actualizarAviso() {
       avisoVivo.className = "aviso-vivo"; avisoVivo.textContent = "";
-      avisoRaro.className = "aviso-vivo"; avisoRaro.textContent = "";
-      if (tipo !== "gasto") return;
+      avisoRaro.className = "aviso-vivo plegable"; avisoRaro.textContent = "";
+      avisoRep.className = "aviso-vivo plegable"; avisoRep.textContent = "";
+      if (op("repetido") && !editando) {
+        const r = L.posibleRepetido(D, concepto.value, L.aCentimos(importe.value), fecha.value, tipo);
+        if (r) { avisoRep.className = "aviso-vivo plegable ocre"; avisoRep.textContent = `Ya tienes «${r.concepto}» de ${L.euros(r.importe)} ese día. ¿Lo habías apuntado?`; }
+      }
+      if (tipo !== "gasto" || noCuenta) return;
       const v = L.aCentimos(importe.value);
       const raro = L.gastoInusual(D, categoria, v, fecha.value, mov && mov.id);
-      if (raro) { avisoRaro.className = "aviso-vivo ocre"; avisoRaro.textContent = `Ojo: es ${String(raro.veces).replace(".", ",")} veces lo que sueles gastar en ${categoria} (${L.euros(raro.mediana)}). ¿Está bien el importe?`; }
+      if (raro) { avisoRaro.className = "aviso-vivo plegable ocre"; avisoRaro.textContent = `Ojo: es ${String(raro.veces).replace(".", ",")} veces lo que sueles gastar en ${categoria} (${L.euros(raro.mediana)}). ¿Está bien el importe?`; }
       const av = L.avisoGasto(D, categoria, v, fecha.value, mov && mov.id);
       if (!av) return;
       if (av.categoria) {
@@ -613,6 +699,7 @@ function hojaMovimiento(mov, previo) {
     }
     importe.addEventListener("input", actualizarAviso);
     fecha.addEventListener("change", actualizarAviso);
+    concepto.addEventListener("input", actualizarAviso);
     // Categoría automática según tus reglas o lo que pusiste otras veces
     concepto.addEventListener("change", () => {
       if (editando) return;
@@ -631,9 +718,12 @@ function hojaMovimiento(mov, previo) {
       const extra = {};
       if (nota.value.trim()) extra.nota = nota.value.trim();
       if (selCuenta && selCuenta.value !== D.cuentas[0].id) extra.cuenta = selCuenta.value;
+      if (tipo === "ingreso" && devolucion) extra.devolucion = true;
+      if (noCuenta) extra.noCuenta = true;
+      if (revisar && op("revisar")) extra.revisar = true;
       const raro = tipo === "gasto" && !editando ? L.gastoInusual(D, categoria, imp, fecha.value) : null;
       if (editando) {
-        delete mov.nota; delete mov.cuenta;
+        delete mov.nota; delete mov.cuenta; delete mov.devolucion; delete mov.noCuenta; if (op("revisar")) delete mov.revisar;
         Object.assign(mov, { importe: imp, concepto: con, fecha: fecha.value, categoria, tipo }, extra);
         if (mov.prestamo) for (const pr of D.prestamos) for (const pg of pr.pagos || []) if (pg.mov === mov.id) { pg.importe = imp; pg.fecha = fecha.value; }
         guardado = mov; aviso("Cambios guardados");
@@ -650,12 +740,13 @@ function hojaMovimiento(mov, previo) {
     hoja.append(
       segmento(["Gasto", "Ingreso"], tipo === "ingreso" ? 1 : 0, (i) => {
         tipo = i ? "ingreso" : "gasto";
-        if (tipo === "ingreso" && !editando) { categoria = L.asegurarCategoria(D, "Ingresos"); cats.elegir(categoria); }
+        intDevol.hidden = tipo !== "ingreso";
+        if (tipo === "ingreso" && !editando && !devolucion) { categoria = L.asegurarCategoria(D, "Ingresos"); cats.elegir(categoria); }
         else if (tipo === "gasto" && categoria === "Ingresos") { categoria = D.categorias.find((c) => c !== "Ingresos"); cats.elegir(categoria); }
         actualizarAviso();
       }, "Tipo"),
-      importe, avisoVivo, avisoRaro, campo("Concepto", concepto), datalist, h("label", { class: "campo" }, h("span", { text: "Categoría" })), cats,
-      selCuenta ? h("div", { class: "dos" }, campo("Fecha", fecha), campo("Cuenta", selCuenta)) : campo("Fecha", fecha), campo("Nota", nota),
+      importe, resultadoCuenta(importe), esTactil() ? tecladoImporte(importe) : null, avisoVivo, avisoRaro, avisoRep, campo("Concepto", concepto), datalist, h("label", { class: "campo" }, h("span", { text: "Categoría" })), cats,
+      selCuenta ? h("div", { class: "dos" }, campo("Fecha", fecha), campo("Cuenta", selCuenta)) : campo("Fecha", fecha), campo("Nota", nota), opcionesMov,
       h("div", { class: "botones" },
         h("button", { class: "boton primario", onclick: guardarMov }, icono("check"), editando ? "Guardar cambios" : "Añadir"),
         !editando ? h("button", { class: "boton", onclick: () => {
@@ -664,10 +755,10 @@ function hojaMovimiento(mov, previo) {
         } }, icono("amigos"), "Lo pagamos entre varios") : null,
         editando ? h("button", { class: "boton peligro", onclick: () => {
           cerrar();
-          conDeshacer(`Borrado: ${mov.concepto}`, () => quitarMovimiento(mov.id));
+          borrarMovimientos([mov.id], `Borrado: ${mov.concepto}`);
         } }, icono("borrar"), "Borrar") : null));
     actualizarAviso();
-    if (!editando && !(previo && previo.importe)) setTimeout(() => importe.focus(), 250);
+    if (!editando && !(previo && previo.importe) && !esTactil()) setTimeout(() => importe.focus(), 250);
   });
 }
 function quitarMovimiento(id) {
@@ -686,8 +777,9 @@ function hojaPresupuesto() {
           if (input.value.trim()) { v = L.aCentimos(input.value); if (v == null) { aviso("Importe no válido"); return; } }
           D.presupuesto = v; await guardar(); cerrar(); aviso(v ? "Presupuesto: " + L.euros(v) : "Presupuesto quitado"); render();
         } }),
-        D.presupuesto ? h("button", { class: "boton peligro", text: "Quitar el presupuesto", onclick: async () => { D.presupuesto = 0; await guardar(); cerrar(); render(); } }) : null));
-    setTimeout(() => input.focus(), 250);
+        D.presupuesto ? h("button", { class: "boton peligro", text: "Quitar el presupuesto", onclick: async () => { D.presupuesto = 0; await guardar(); cerrar(); render(); } }) : null),
+      bloqueEspeciales(cerrar));
+    if (!esTactil()) setTimeout(() => input.focus(), 250);
   });
 }
 
@@ -749,6 +841,7 @@ function paginaFijos(c) {
         h("span", { class: "imp num" + (f.tipo === "ingreso" ? " verde" : "") }, (f.tipo === "ingreso" ? "+" : "−") + L.euros(f.importe), h("small", { text: "al año" })));
     })), h("p", { class: "sub", text: "Truco: crea una hucha en Metas para ir apartando cada mes lo que costarán." })));
   }
+  izq.append(bloqueFuturos());
 }
 
 function hojaFijo(f) {
@@ -1124,6 +1217,8 @@ function paginaAnio(c) {
   for (const [k, v] of filas) bc.append(h("div", { class: "fila-cat" }, h("span", { class: "nom" }, h("span", { class: "punto", style: { background: colorCat(k) } }), h("span", { text: k })),
     barra(v / filas[0][1], colorCat(k)), h("span", { class: "imp" }, L.euros(v), h("small", { text: `${Math.round(v * 100 / tg)} %` }))));
   der.append(bc);
+  if (op("comparar")) der.append(h("div", { class: "bloque" }, h("button", { class: "nota-aviso", onclick: hojaComparar }, icono("anio"), h("span", {}, h("b", { text: "Comparar dos meses" }), h("span", { class: "t2", text: "Elige dos meses y míralos lado a lado" })))));
+  if (op("notasMes")) { const nb = bloqueNotasAnio(a); if (nb) der.append(nb); }
   if (AJ.graficos) der.append(bloqueGraficos());
   else der.append(h("div", { class: "bloque" }, h("button", { class: "enlace", onclick: () => { AJ.graficos = true; guardarAjustes(); render(); } }, "Ver el apartado Gráficos (minigráficas por categoría)")));
 }
@@ -1176,9 +1271,12 @@ function paginaMas(c) {
     ajuste("guardar", "Copia de seguridad", "Guárdala en Archivos, iCloud Drive u OneDrive", hojaExportar),
     ajuste("dispositivos", "Pasar a otro dispositivo", "Del móvil al ordenador o al revés", hojaExportar),
     ajuste("restaurar", "Abrir una copia", "Recuperarla o combinarla con estos datos", hojaAbrirCopia),
-    ajuste("importar", "Exportar a Excel", "Todos tus movimientos en un archivo CSV", exportarExcel))));
+    ajuste("importar", "Exportar a Excel", "Todos tus movimientos en un archivo CSV", exportarExcel),
+    ajuste("borrar", "Papelera", D.papelera.length ? `${D.papelera.length} ${D.papelera.length === 1 ? "movimiento" : "movimientos"} · se guardan 30 días` : "Lo que borras se guarda 30 días", hojaPapelera),
+    ajuste("movil", "Modo demostración", est.demo ? "Activo · toca para salir" : "Enseña la app con datos inventados", () => (est.demo ? salirDemo() : entrarDemo())))));
 
   der.append(bloqueApariencia());
+  der.append(bloquePersonalizar());
 
   der.append(bloqueApuntarRapido());
 
@@ -2022,11 +2120,14 @@ function hojaColeccion(col) {
 }
 
 function bloqueApariencia() {
-  const modos = ["auto", "claro", "oscuro"];
+  const modos = ["auto", "claro", "grafito", "oscuro"];
   const [colAct, tonoAct] = buscarTono(AJ.tono);
   return h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Apariencia" }),
-    segmento(["Automático", "Marfil (claro)", "Noir (oscuro)"], modos.indexOf(AJ.tema), (i) => { AJ.tema = modos[i]; guardarAjustes(); aplicarTema(); render(); }, "Tema"),
-    h("p", { class: "sub", style: { margin: "-4px 0 0" }, text: "«Automático» sigue el modo claro u oscuro del dispositivo. El icono de la app también cambia con el tema." }),
+    segmento(["Auto", "Marfil", "Grafito", "Noir"], modos.indexOf(AJ.tema), (i) => { AJ.tema = modos[i]; guardarAjustes(); aplicarTema(); render(); }, "Tema"),
+    h("p", { class: "sub", style: { margin: "-4px 0 0" }, text: "«Auto» sigue el modo claro u oscuro del dispositivo. Grafito es un gris oscuro cálido, más suave que el negro. El icono de la app cambia con el tema." }),
+    h("div", { class: "versal", style: { marginTop: "16px" }, text: "Tamaño del texto" }),
+    segmento(["Normal", "Grande", "Muy grande"], ["normal", "grande", "muygrande"].indexOf(AJ.texto || "normal"), (i) => { AJ.texto = ["normal", "grande", "muygrande"][i]; guardarAjustes(); aplicarVista(); render(); }, "Tamaño del texto"),
+    necesitaPermisoMov() && !AJ.brilloMov ? h("button", { class: "pastilla", style: { marginTop: "12px" }, onclick: pedirMovimiento }, icono("sigma"), "Activar el brillo que sigue al móvil") : null,
     h("div", { class: "caja", style: { marginTop: "12px" } },
       interruptor("Noir puro (negro total)", !!AJ.noirPuro, (v) => { AJ.noirPuro = v; guardarAjustes(); aplicarTema(); render(); }),
       h("p", { class: "sub", style: { margin: "4px 0 0" }, text: "En modo noir, el fondo pasa a negro total. En pantallas OLED (iPhone) gasta menos batería." })),
@@ -2077,19 +2178,24 @@ function tarjetaMes(p, dis, anio, mes) {
     valor = dis.restante;
     frac = (dis.gastado + dis.pendientes + (dis.huchas || 0)) / dis.presupuesto;
     marca = (L.hoy().getDate() - 0.5) / L.diasMes(anio, mes);
-    pie = dis.restante < 0 ? "Frena lo prescindible hasta fin de mes" : `${L.euros(dis.porDia)} al día · ${dis.dias} ${dis.dias === 1 ? "día" : "días"}`;
+    pie = dis.restante < 0 ? "Frena lo prescindible hasta fin de mes" : `${L.euros(dis.porDia)} al día` + (dis.semana ? ` · ${dis.semana.quedan < 0 ? "−" + L.eurosRedondo(-dis.semana.quedan) : L.eurosRedondo(dis.semana.quedan)} esta semana` : ` · ${dis.dias} ${dis.dias === 1 ? "día" : "días"}`);
+    if (dis.especial) et += " · especial";
     alTocar = () => hojaDesglose(dis, anio, mes);
   } else if (p.momento === 0) {
     et = `Balance · ${nm}`; valor = p.ingresoReal - p.gastoReal; pie = "Toca para poner un presupuesto"; alTocar = hojaPresupuesto;
   } else if (p.momento === -1) {
-    et = `Gastaste en ${nm}`; valor = p.gastoReal; frac = D.presupuesto ? p.gastoReal / D.presupuesto : null;
-    pie = D.presupuesto ? (p.gastoReal <= D.presupuesto ? "Dentro del presupuesto" : `${L.euros(p.gastoReal - D.presupuesto)} por encima`) : `Ingresos ${L.euros(p.ingresoReal)}`;
+    const pres = L.presupuestoDe(D, anio, mes);
+    et = `Gastaste en ${nm}`; valor = p.gastoReal; frac = pres ? p.gastoReal / pres : null;
+    pie = pres ? (p.gastoReal <= pres ? "Dentro del presupuesto" : `${L.euros(p.gastoReal - pres)} por encima`) : `Ingresos ${L.euros(p.ingresoReal)}`;
     alTocar = () => hojaEstadoCuentas(anio, mes);
   } else {
     et = `Previsión · ${nm}`; valor = p.gastoPrevisto; pie = "Según tus fijos y lo que sueles gastar"; alTocar = () => hojaEstadoCuentas(anio, mes);
   }
   const [ent, dec] = partirCifra(valor);
-  const entero = h("span", { text: ent });
+  // Cifras que ruedan: si la cifra cambia (otro mes, un gasto nuevo…), gira como un cuentakilómetros
+  const prev = est.cifraPrev; est.cifraPrev = ent;
+  const rueda = op("ruedan") && est.animado && prev != null && prev !== ent && !sinMovimiento();
+  const entero = rueda ? cifraRodante(ent, prev) : h("span", { text: ent });
   const pista = h("div", { class: "t-pista", style: frac == null ? { visibility: "hidden" } : null },
     h("i", { style: { width: Math.min(100, Math.max(0, (frac || 0) * 100)) + "%" } }), marca != null ? h("b", { style: { left: Math.min(99, marca * 100) + "%" } }) : null);
   // Al abrir el detalle de lo disponible, la tarjeta «viaja» hasta la hoja (si el navegador lo permite)
@@ -2101,6 +2207,7 @@ function tarjetaMes(p, dis, anio, mes) {
   const t = h("div", { class: "tarjeta", role: "button", tabindex: "0", "aria-label": `${et}: ${L.euros(valor)}. Toca para ver el detalle.`, onclick: ir,
     onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ir(); } } },
   capasTarjeta(), h("div", { class: "t-et", text: et }), h("div", { class: "t-cifra" }, entero, h("small", { text: dec })), pista,
+  AJ.nombre ? h("div", { class: "grabado", text: AJ.nombre.trim().toUpperCase() }) : null,
   h("div", { class: "t-pie" }, h("span", { text: pie }), h("span", { class: "marca-t", text: "SIGMA" })));
   // La cifra «cuenta» hasta su valor la primera vez que abres la app
   if (!est.animado && !sinMovimiento() && Math.abs(valor) >= 100) {
@@ -2131,12 +2238,16 @@ function hojaDesglose(dis, anio, mes) {
       h("div", { class: "t-pie" }, h("span", { text: `${L.euros(dis.porDia)} al día` }), h("span", { class: "marca-t", text: "SIGMA" }))));
     hoja.append(h("p", { class: "texto-largo", text: "Lo que aún puedes gastar sin pasarte del presupuesto, contando lo que ya sabes que va a llegar." }),
       h("div", { class: "caja" },
-        fila("Presupuesto del mes", L.euros(dis.presupuesto)), fila("Ya gastado", "−" + L.euros(dis.gastado)),
+        fila(dis.especial ? "Presupuesto especial de este mes" : "Presupuesto del mes", L.euros(dis.presupuesto)), fila("Ya gastado", "−" + L.euros(dis.gastado)),
         dis.pendientes ? fila("Fijos y cuotas por llegar", "−" + L.euros(dis.pendientes)) : null,
         dis.huchas ? fila("Para tus huchas este mes", "−" + L.euros(dis.huchas)) : null,
         h("div", { class: "total-sigma" }, h("div", { class: "fila-t" }, h("span", {}, h("span", { class: "s", text: "Σ" }), "Disponible"), h("span", { class: dis.restante < 0 ? "terracota" : "", text: L.euros(dis.restante) })))),
       dis.detallePendientes.length ? h("p", { class: "sub", style: { marginTop: "10px" }, text: "Por llegar: " + dis.detallePendientes.join(", ") }) : null,
       dis.dias > 0 && dis.restante > 0 ? h("p", { class: "sub", text: `Entre los ${dis.dias} días que quedan: ${L.euros(dis.porDia)} al día.` }) : null,
+      dis.semana ? h("div", { class: "caja", style: { marginTop: "12px" } }, h("div", { class: "versal", text: `Esta semana · del ${dis.semana.desde} al ${dis.semana.hasta}` }),
+        fila("Te tocan", L.euros(dis.semana.asignado)), fila("Llevas gastado", "−" + L.euros(dis.semana.gastado)),
+        fila("Te quedan", L.euros(dis.semana.quedan), dis.semana.quedan < 0 ? "terracota" : ""),
+        h("p", { class: "sub", style: { margin: "6px 0 0" }, text: "Lo que quedaba el lunes, repartido entre los días del mes (sin fijos). Se reinicia cada lunes." })) : null,
       h("div", { class: "botones dos" }, h("button", { class: "boton", text: "Cambiar presupuesto", onclick: () => { cerrar(); hojaPresupuesto(); } }),
         h("button", { class: "boton primario", text: "Estado de cuentas", onclick: () => { cerrar(); hojaEstadoCuentas(anio, mes); } })));
   });
@@ -2280,7 +2391,8 @@ function bloque503020() {
 }
 
 // ─────────── Cierre de mes guiado ───────────
-function hojaCierre(a, m) {
+function hojaCierre(a, m) { celebrarCierre(a, m).then(() => hojaCierreMes(a, m)); }
+function hojaCierreMes(a, m) {
   const clave = L.claveMes(a, m);
   if (D.resumenVisto !== clave) { D.resumenVisto = clave; guardar(); }
   abrirHoja(`Cierre de ${mesMin(m)}`, (hoja, cerrar) => {
@@ -2708,7 +2820,7 @@ function bloqueGraficos() {
   let x0 = 0, y0 = 0, t0d = 0, activo = false;
   const cont = document.getElementById("contenido");
   cont.addEventListener("touchstart", (e) => {
-    activo = est.pagina === "mes" && !est.sub && e.touches.length === 1 && !e.target.closest("input, textarea, select, .rapidos, .filtros-activos, .tarjeta-instalar");
+    activo = est.pagina === "mes" && !est.sub && e.touches.length === 1 && !e.target.closest("input, textarea, select, .rapidos, .filtros-activos, .tarjeta-instalar, .desliza, .carrusel, .cartera") && !est.seleccion;
     if (!activo) return;
     x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0d = Date.now();
   }, { passive: true });
@@ -2725,7 +2837,20 @@ function bloqueGraficos() {
 })();
 
 // ─────────── Novedades: se enseñan una vez después de cada actualización ───────────
-const VERSION_APP = "3.2";
+const VERSION_APP = "4.0";
+const NOVEDADES_40 = [
+  ["movil", "Gestos en la lista", "Desliza un movimiento a la izquierda para borrarlo y a la derecha para repetirlo hoy. Mantén pulsado para elegir varios a la vez."],
+  ["borrar", "Papelera de 30 días", "Lo que borras se guarda un mes por si te arrepientes (Más → Papelera)."],
+  ["plus", "Apuntar más rápido", "Botón + flotante, categorías en cuadrícula, teclado numérico propio y cuentas en el importe: «12,50+3,20»."],
+  ["mes", "Gastos futuros", "La matrícula de febrero o el seguro de junio: cuentan solos cuando llega su mes (Fijos → Gastos futuros)."],
+  ["restaurar", "Devoluciones y «no contar»", "Una devolución resta del gasto de su categoría, y puedes apuntar algo sin que cuente en el presupuesto."],
+  ["anio", "Presupuesto semanal y especial", "La tarjeta te dice lo que te queda esta semana, y puedes poner un presupuesto distinto para un mes concreto."],
+  ["candado", "Más privacidad", "Al salir de la app, las cifras se tapan en el selector de apps del móvil."],
+  ["sigma", "Diseño", "Tema Grafito, tu nombre grabado en la tarjeta, avatar, brillo que sigue al móvil, cabeceras fijas, semanas en la lista y una celebración al cerrar un mes por debajo de lo previsto."],
+  ["persona", "Tamaño del texto y modo demostración", "Texto más grande en Apariencia, y un modo con datos inventados para enseñar la app (Más → Tus datos)."],
+  ["check", "Arreglos", "La pantalla ya no se amplía con doble toque ni al pellizcar, ni rebota, y el saludo de arriba se lee nítido."],
+  ["reglas", "Personalizar", "Muchas opciones nuevas para activar a tu gusto: meta de ahorro del mes, comparar meses, ordenar, notas del mes, cartera de cuentas, modo Zen, alto contraste… (Más → Personalizar)."],
+];
 // Novedades de cada versión: al actualizar se enseñan las de las versiones que aún no habías visto
 const NOVEDADES_32 = [
   ["sigma", "Vista previa en las carpetas de temas", "Toca un tono y míralo en la tarjeta grande, con tus cifras, en marfil o en noir. Solo se aplica al pulsar «Usar este tono»."],
@@ -2744,10 +2869,11 @@ const NOVEDADES = [
   ["metas", "Acabado metálico y sello Σ", "Índice y barras con el degradado de tu tono; y un sello «Conseguido» al completar una meta."],
   ["movil", "Arranque y transiciones", "Pantalla de arranque en el iPhone, la tarjeta viaja al detalle y dibujos cuando algo está vacío."],
 ];
-const NOVEDADES_POR_VERSION = [["3.2", NOVEDADES_32], ["3.1", NOVEDADES]];
+const NOVEDADES_POR_VERSION = [["4.0", NOVEDADES_40], ["3.2", NOVEDADES_32], ["3.1", NOVEDADES]];
 const versionMayor = (a, b) => { const x = String(a).split(".").map(Number), y = String(b || "0").split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 function mostrarNovedades(alTerminar) {
-  const grupos = NOVEDADES_POR_VERSION.filter(([v]) => versionMayor(v, AJ.versionVista));
+  // Lo nuevo desde la última versión que viste, y siempre también la versión anterior a esta
+  const grupos = NOVEDADES_POR_VERSION.filter(([v], i) => i <= 1 || versionMayor(v, AJ.versionVista));
   const capa = h("div", { class: "bienvenida novedades", role: "dialog", "aria-modal": "true", "aria-label": `Novedades de Sigma ${VERSION_APP}` });
   const fin = () => {
     AJ.versionVista = VERSION_APP; guardarAjustes();
@@ -2773,11 +2899,12 @@ function mostrarNovedades(alTerminar) {
 
 const consultaOscuro = window.matchMedia("(prefers-color-scheme: dark)");
 function aplicarTema() {
-  const oscuro = AJ.tema === "oscuro" || (AJ.tema === "auto" && consultaOscuro.matches);
+  const oscuro = AJ.tema === "oscuro" || AJ.tema === "grafito" || (AJ.tema === "auto" && consultaOscuro.matches);
   const raiz = document.documentElement;
   raiz.dataset.tema = oscuro ? "oscuro" : "claro";
   delete raiz.dataset.paleta; delete raiz.dataset.metal;
-  if (oscuro && AJ.noirPuro) raiz.dataset.noir = "puro"; else delete raiz.dataset.noir;
+  if (AJ.tema === "grafito") raiz.dataset.noir = "grafito"; else if (oscuro && AJ.noirPuro) raiz.dataset.noir = "puro"; else delete raiz.dataset.noir;
+  aplicarVista();
   // El tono elegido pone sus colores en variables CSS (con el CSSOM, que la política de seguridad permite)
   const [, t] = buscarTono(AJ.tono);
   AJ.tono = t.id;
@@ -2942,7 +3069,14 @@ function mostrarBloqueo() {
         b.hidden = true; b.replaceChildren(); resolver();
       } catch {
         const x = anotarFallo();
+        if (op("borrarIntentos") && x.f >= 10) {
+          for (const k of [CLAVE_CIFRADO, CLAVE_DATOS, CLAVE_INTENTOS]) localStorage.removeItem(k);
+          AJ.pin = false; guardarAjustes();
+          msg.textContent = "Demasiados intentos: los datos se han borrado de este dispositivo";
+          setTimeout(() => location.reload(), 2500); ocupado = false; return;
+        }
         if (!esperar()) msg.textContent = x.f >= 3 ? `Clave incorrecta (${x.f} intentos)` : "Clave incorrecta";
+        if (op("borrarIntentos") && x.f >= 5) msg.textContent += ` · ${10 - x.f} intentos antes de borrar los datos`;
         puntos.classList.remove("error"); void puntos.offsetWidth; puntos.classList.add("error");
         pin = ""; pintarPuntos(); if (campoTexto) campoTexto.value = "";
       }
@@ -3012,6 +3146,7 @@ async function iniciar() {
   const verNovedades = usuarioPrevio && AJ.versionVista !== VERSION_APP;
   definirDegradados();
   aplicarTema();
+  animacionArranque(); iniciarMovimiento();
   if (AJ.pin && localStorage.getItem(CLAVE_CIFRADO)) await mostrarBloqueo();
   else {
     AJ.pin = false; localStorage.removeItem(CLAVE_INTENTOS);
@@ -3052,4 +3187,5 @@ function registrarServiceWorker() {
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (!recargado) { recargado = true; location.reload(); } });
 }
 
-iniciar();
+// Se arranca cuando han cargado todos los archivos (sigma4.js va después de este)
+document.addEventListener("DOMContentLoaded", iniciar);

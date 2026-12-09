@@ -1,12 +1,12 @@
 // Sigma (control de gastos) — "service worker": guarda la app en el dispositivo para que
 // funcione SIN CONEXIÓN. No toca tus datos (esos están en el almacenamiento local).
 // Al publicar una versión nueva, cambia VERSION para que se actualice.
-const VERSION = "sigma-v3.2.0";
+const VERSION = "sigma-v4.0.0";
 // Todas las apps publicadas en la misma dirección (tu-usuario.github.io) comparten las cachés: el nombre lleva la carpeta para no pisarse.
 const CARPETA = new URL(self.registration.scope).pathname;
 const CACHE = `${VERSION}@${CARPETA}`;
 const ARCHIVOS = [
-  "./", "index.html", "estilos.css", "logica.js", "app.js", "manifest.webmanifest", "fuentes/intertight.woff",
+  "./", "index.html", "estilos.css", "logica.js", "app.js", "sigma4.js", "manifest.webmanifest", "fuentes/intertight.woff",
   "iconos/apple-touch-icon.png", "iconos/apple-touch-icon-claro.png", "iconos/icono.svg", "iconos/icono-claro.svg",
   "iconos/icono-64.png", "iconos/icono-64-claro.png", "iconos/icono-192.png", "iconos/icono-192-claro.png",
   "iconos/icono-512.png", "iconos/icono-512-claro.png", "iconos/icono-mascara-512.png", "iconos/icono-mascara-512-claro.png",
