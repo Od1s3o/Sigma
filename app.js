@@ -196,22 +196,64 @@ function abrirHoja(titulo, construir, alCerrar) {
   capa.replaceChildren(hoja);
   capa.hidden = false;
   capa.onclick = (e) => { if (e.target === capa) cerrar(); };
+  deslizarParaCerrar(hoja, cerrar);
   cerrarHojaActual = cerrar;
   return cerrar;
 }
 function cerrarHoja() { if (cerrarHojaActual) cerrarHojaActual(); }
+
+// 4.1.1 · Deslizar una hoja hacia abajo para cerrarla (como en las apps del iPhone).
+// Desde el asa o el título, siempre; desde el contenido, solo si la hoja está arriba del todo (si no, desliza el contenido como siempre).
+function deslizarParaCerrar(panel, cerrar) {
+  let y0 = 0, x0 = 0, dy = 0, t0 = 0, posible = false, arrastrando = false;
+  panel.addEventListener("touchstart", (e) => {
+    arrastrando = false; dy = 0;
+    if (e.touches.length !== 1) { posible = false; return; }
+    const t = e.touches[0]; y0 = t.clientY; x0 = t.clientX; t0 = Date.now();
+    const area = e.target.closest && e.target.closest("textarea");
+    posible = !!e.target.closest(".asa, .cab-hoja") || (panel.scrollTop <= 0 && !(area && area.scrollTop > 0));
+  }, { passive: true });
+  panel.addEventListener("touchmove", (e) => {
+    if (!posible) return;
+    const t = e.touches[0], ddy = t.clientY - y0, ddx = t.clientX - x0;
+    if (!arrastrando) {
+      if (Math.abs(ddy) < 8 && Math.abs(ddx) < 8) return;
+      if (ddy <= 0 || Math.abs(ddx) > Math.abs(ddy)) { posible = false; return; } // hacia arriba o de lado: no es para cerrar
+      arrastrando = true;
+      panel.style.animation = "none"; panel.style.transition = "none";
+      if (document.activeElement && panel.contains(document.activeElement)) document.activeElement.blur(); // baja el teclado
+    }
+    e.preventDefault();
+    dy = Math.max(0, ddy);
+    panel.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  const soltar = () => {
+    if (!arrastrando) return;
+    arrastrando = false; posible = false;
+    const rapido = dy / Math.max(1, Date.now() - t0) > 0.6 && dy > 40;
+    panel.style.transition = "transform .22s cubic-bezier(.2, .8, .2, 1)";
+    if (dy > Math.min(140, panel.offsetHeight * 0.3) || rapido) {
+      panel.style.transform = "translateY(105%)";
+      setTimeout(() => { if (panel.isConnected) cerrar(); }, sinMovimiento() ? 0 : 200);
+    } else panel.style.transform = "";
+  };
+  panel.addEventListener("touchend", soltar);
+  panel.addEventListener("touchcancel", soltar);
+}
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") cerrarHoja(); });
 
 function confirmar(texto, botonSi = "Sí", peligro = true) {
   return new Promise((resolver) => {
     const capa = h("div", { class: "capa" });
     const fin = (v) => { capa.remove(); resolver(v); };
-    capa.append(h("div", { class: "hoja", role: "alertdialog" }, h("div", { class: "asa" }),
+    const panel = h("div", { class: "hoja", role: "alertdialog" }, h("div", { class: "asa" }),
       h("p", { text: texto, style: { fontSize: "17px", fontWeight: "600", margin: "8px 2px 18px", whiteSpace: "pre-line" } }),
       h("div", { class: "botones" },
         h("button", { class: "boton " + (peligro ? "peligro" : "primario"), text: botonSi, onclick: () => fin(true) }),
-        h("button", { class: "boton", text: "Cancelar", onclick: () => fin(false) }))));
+        h("button", { class: "boton", text: "Cancelar", onclick: () => fin(false) })));
+    capa.append(panel);
     capa.onclick = (e) => { if (e.target === capa) fin(false); };
+    deslizarParaCerrar(panel, () => fin(false)); // deslizar hacia abajo = cancelar
     document.body.append(capa);
   });
 }
@@ -2915,7 +2957,10 @@ function bloqueGraficos() {
 })();
 
 // ─────────── Novedades: se enseñan una vez después de cada actualización ───────────
-const VERSION_APP = "4.1";
+const VERSION_APP = "4.1.1";
+const NOVEDADES_411 = [
+  ["movil", "Cierra las ventanas deslizando", "Las ventanas que se abren desde abajo (una categoría, un movimiento, un ajuste…) se cierran deslizándolas hacia abajo. Ya no hace falta buscar la ✕."],
+];
 const NOVEDADES_41 = [
   ["reglas", "Perfiles rápidos", "En Más → Personalizar, elige de un toque Esencial, Completo o Modo Zen. Los interruptores siguen debajo para afinar."],
   ["plus", "«Añadir rápido» aprende de ti", "Escribe «café 3,50» y Sigma preselecciona la categoría y la cuenta que sueles usar. Toca un chip para cambiarlas y ✓ para guardar al momento."],
@@ -2955,7 +3000,7 @@ const NOVEDADES = [
   ["metas", "Acabado metálico y sello Σ", "Índice y barras con el degradado de tu tono; y un sello «Conseguido» al completar una meta."],
   ["movil", "Arranque y transiciones", "Pantalla de arranque en el iPhone, la tarjeta viaja al detalle y dibujos cuando algo está vacío."],
 ];
-const NOVEDADES_POR_VERSION = [["4.1", NOVEDADES_41], ["4.0", NOVEDADES_40], ["3.2", NOVEDADES_32], ["3.1", NOVEDADES]];
+const NOVEDADES_POR_VERSION = [["4.1.1", NOVEDADES_411], ["4.1", NOVEDADES_41], ["4.0", NOVEDADES_40], ["3.2", NOVEDADES_32], ["3.1", NOVEDADES]];
 const versionMayor = (a, b) => { const x = String(a).split(".").map(Number), y = String(b || "0").split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 function mostrarNovedades(alTerminar) {
   // Lo nuevo desde la última versión que viste, y siempre también la versión anterior a esta
@@ -2967,11 +3012,11 @@ function mostrarNovedades(alTerminar) {
     capa.classList.add("saliendo"); setTimeout(() => { capa.remove(); alTerminar(); }, 260);
   };
   const tarjeta = h("div", { class: "tarjeta mini-nov", "aria-hidden": "true" }, capasTarjeta(),
-    h("div", { class: "t-et", text: "Novedades" }), h("div", { class: "t-cifra" }, VERSION_APP.split(".")[0], h("small", { text: "." + VERSION_APP.split(".")[1] })),
+    h("div", { class: "t-et", text: "Novedades" }), h("div", { class: "t-cifra" }, VERSION_APP.split(".")[0], h("small", { text: VERSION_APP.slice(VERSION_APP.indexOf(".")) })),
     h("div", { class: "t-pie" }, h("span", { text: "Actualización instalada" }), h("span", { class: "marca-t", text: "SIGMA" })));
   const entendido = h("button", { class: "boton primario", text: "Entendido", onclick: fin });
   // 4.1: atajo para probar los perfiles rápidos nada más actualizar
-  const verPerfiles = VERSION_APP === "4.1" ? h("button", { class: "boton", style: { marginTop: "8px" }, text: "Probar los perfiles rápidos", onclick: () => {
+  const verPerfiles = VERSION_APP.startsWith("4.1") ?h("button", { class: "boton", style: { marginTop: "8px" }, text: "Probar los perfiles rápidos", onclick: () => {
     const antes = alTerminar;
     alTerminar = () => { antes(); irA("mas"); setTimeout(() => { const b = document.getElementById("personalizar"); if (b) b.scrollIntoView({ block: "start", behavior: sinMovimiento() ? "auto" : "smooth" }); }, 60); };
     fin();
