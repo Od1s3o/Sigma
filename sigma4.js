@@ -323,11 +323,12 @@ function deslizable(boton, m) {
     } else {
       boton.style.transform = "";
       env.classList.remove("listo");
+      setTimeout(() => delete env.dataset.lado, 220); // al volver a su sitio, la fila recupera su fondo transparente (4.1)
       if (dx > 100) { boton.dataset.sinClick = "1"; repetirMovimiento(m); }
     }
     setTimeout(() => delete boton.dataset.sinClick, 400);
   });
-  env.addEventListener("touchcancel", () => { fin(); activo = false; boton.style.transition = ""; boton.style.transform = ""; });
+  env.addEventListener("touchcancel", () => { fin(); activo = false; boton.style.transition = ""; boton.style.transform = ""; delete env.dataset.lado; env.classList.remove("listo"); });
   env.addEventListener("contextmenu", (e) => { if (esTactil()) return; e.preventDefault(); empezarSeleccion(m.id); });
   return env;
 }
@@ -383,11 +384,19 @@ function hojaTicket(m) {
       h("hr"),
       h("div", { class: "tk-total" }, h("span", { text: "TOTAL" }), h("b", { class: "num", text: (ing ? "+" : "") + L.euros(m.importe) })),
       h("div", { class: "tk-codigo", "aria-hidden": "true" }), h("div", { class: "tk-num", text: m.id.toUpperCase().slice(-10).replace(/(.{4})(?=.)/g, "$1 · ") }),
-      h("div", { class: "tk-botones" },
+      h("div", { class: "tk-botones" + (puedeHacerseFijo(m) ? " cuatro" : "") },
         h("button", { text: "Editar", onclick: () => { cerrar(); const g = m.compartido && D.compartidos.find((x) => x.id === m.compartido); if (g) hojaCompartido(g); else hojaMovimiento(m); } }),
         h("button", { text: "Repetir", onclick: () => { cerrar(); repetirMovimiento(m); } }),
+        puedeHacerseFijo(m) ? h("button", { text: "Hacer fijo", "aria-label": "Hacer fijo o recurrente", onclick: () => { cerrar(); hacerFijo(m); } }) : null,
         h("button", { class: "rojo", text: "Borrar", onclick: () => { cerrar(); borrarMovimientos([m.id], `Borrado: ${m.concepto}`); } }))));
   });
+}
+// 4.1 · «Hacer fijo / recurrente»: convierte un gasto que ya apuntaste (p. ej., una suscripción) en un fijo, sin teclearlo otra vez
+const puedeHacerseFijo = (m) => !m.fijo && !m.prestamo && !m.compartido && !m.futuro && !m.devolucion;
+function hacerFijo(m) {
+  const ya = D.fijos.find((f) => L.normal(f.concepto) === L.normal(m.concepto) && f.tipo === m.tipo);
+  if (ya) { aviso(`«${ya.concepto}» ya está en Fijos`); hojaFijo(ya); return; }
+  hojaFijo(null, { concepto: m.concepto, importe: m.importe, categoria: m.categoria, tipo: m.tipo, dia: +m.fecha.slice(8, 10), origen: m });
 }
 function abrirMovimiento(m) {
   if (est.seleccion) { alternarSeleccion(m.id); return; }
@@ -547,12 +556,49 @@ function resultadoCuenta(input) {
 }
 
 // ─────────── Más → Personalizar ───────────
+// 4.1 · Perfiles rápidos: tres combinaciones de un toque. Los interruptores de abajo siguen ahí para afinar.
+// «Borrar los datos tras 10 intentos» y «Alto contraste» nunca los cambia un perfil: son decisiones de seguridad y de vista de cada persona.
+const OPCIONES_FIJAS = ["borrarIntentos", "contraste"];
+const PERFILES = [
+  ["esencial", "Esencial", "sigma", "Lo justo: avisos útiles y la lista ordenable. Limpio y rápido.",
+    ["repetido", "ordenar"]],
+  ["completo", "Completo", "reglas", "Todo lo que Sigma sabe hacer: metas, notas, comparar, cartera, ticket, fondo vivo…",
+    ["repetido", "metaAhorro", "comparar", "ordenar", "revisar", "notasMes", "ruedan", "barraFlotante", "iconosColor", "cartera", "aura", "pildoras", "ticket", "fondoVivo", "carrusel", "arranque"]],
+  ["zen", "Modo Zen", "luna", "Solo la tarjeta, los botones y tus movimientos. Sin avisos ni adornos.",
+    ["zen", "barraFlotante", "ticket"]],
+];
+const clavesPerfil = () => OPCIONES.map((o) => o[0]).filter((k) => !OPCIONES_FIJAS.includes(k));
+function perfilActual() {
+  const p = PERFILES.find(([, , , , on]) => clavesPerfil().every((k) => op(k) === on.includes(k)));
+  return p ? p[0] : null;
+}
+function aplicarPerfil(id) {
+  const p = PERFILES.find((x) => x[0] === id); if (!p) return;
+  const antes = { ...(AJ.op || {}) };
+  const nuevo = { ...antes };
+  for (const k of clavesPerfil()) nuevo[k] = p[4].includes(k);
+  AJ.op = nuevo; guardarAjustes(); aplicarVista(); render();
+  aviso(`Perfil «${p[1]}» aplicado`, "Deshacer", () => { AJ.op = antes; guardarAjustes(); aplicarVista(); render(); });
+}
+function perfilesRapidos() {
+  const act = perfilActual();
+  return h("div", { class: "perfiles", role: "radiogroup", "aria-label": "Perfiles rápidos" },
+    PERFILES.map(([id, nombre, ic, desc]) => h("button", { type: "button", role: "radio", "aria-checked": String(act === id), class: "perfil" + (act === id ? " activo" : ""),
+      onclick: () => { if (act !== id) aplicarPerfil(id); } },
+    h("span", { class: "pf-ico" }, icono(ic)), h("b", { text: nombre }), h("span", { class: "pf-desc", text: desc }),
+    h("span", { class: "pf-uso", text: act === id ? "En uso" : "Usar" }))));
+}
 function bloquePersonalizar() {
   const grupo = (g) => OPCIONES.filter((o) => o[3] === g).map(([k, t, d]) => h("div", { class: "opcion" },
     interruptor(t, op(k), (v) => ponerOpcion(k, v)), h("p", { class: "sub", text: d }),
     k === "metaAhorro" && op(k) ? h("button", { class: "enlace", text: D.opciones.metaAhorro ? `Meta: ${L.euros(D.opciones.metaAhorro)} al mes · cambiar` : "Poner la meta", onclick: hojaMetaAhorro }) : null));
-  return h("div", { class: "bloque" }, h("h2", { class: "titulo", text: "Personalizar" }),
-    h("p", { class: "sub", style: { margin: "-4px 0 10px" }, text: "Activa solo lo que te guste. Todo viene apagado." }),
+  const act = perfilActual();
+  return h("div", { class: "bloque", id: "personalizar" }, h("h2", { class: "titulo", text: "Personalizar" }),
+    h("p", { class: "sub", style: { margin: "-4px 0 10px" }, text: "Empieza con un perfil de un toque y, si quieres, afina cada opción debajo." }),
+    h("div", { class: "versal", text: "Perfiles rápidos" }), perfilesRapidos(),
+    h("p", { class: "sub", style: { margin: "8px 0 16px" }, text: act ? "Puedes cambiar de perfil cuando quieras; «Deshacer» te devuelve a lo que tenías."
+      : clavesPerfil().every((k) => !op(k)) ? "Ahora mismo todo está apagado. Prueba «Completo» para ver todo lo que puede hacer Sigma."
+      : "Ahora tienes una combinación tuya. Tocar un perfil la sustituye (con «Deshacer»)." }),
     h("div", { class: "versal", text: "Funciones" }), h("div", { class: "caja opciones" }, grupo("func")),
     h("div", { class: "versal", style: { marginTop: "16px" }, text: "Estilo" }), h("div", { class: "caja opciones" }, grupo("estilo")));
 }

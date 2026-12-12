@@ -1388,6 +1388,49 @@ const L = (() => {
       (!c || !normal(x.concepto) || normal(x.concepto).includes(c) || c.includes(normal(x.concepto)))) || null;
   }
 
+  // ═════════════════════════ NOVEDADES SIGMA 4.1 ═════════════════════════
+  // ───────── Aprender de lo que ya apuntaste: categoría y cuenta para «Añadir rápido» ─────────
+  // 1) tus reglas y el mismo concepto exacto (como siempre); 2) si no, conceptos parecidos entre los últimos 400 movimientos
+  // («café con Ana» ≈ «café», misma primera palabra…). Gana la categoría con más votos; los recientes pesan algo más.
+  const HISTORIAL_APRENDER = 400;
+  const parecidos = (c, x) => {
+    if (!c || !x) return false;
+    if (c === x) return true;
+    if (c.length >= 3 && x.includes(c)) return true;
+    if (x.length >= 3 && c.includes(x)) return true;
+    const pc = c.split(" ")[0], px = x.split(" ")[0];
+    return pc.length >= 4 && pc === px;
+  };
+  function votar(lista, clave) {
+    const votos = new Map();
+    lista.forEach((m, i) => { const k = clave(m); if (k) votos.set(k, (votos.get(k) || 0) + 1 + i / lista.length); });
+    let mejor = null, max = 0;
+    for (const [k, v] of votos) if (v > max) { mejor = k; max = v; }
+    return mejor;
+  }
+  function sugerirCategoria(d, concepto, tipo) {
+    const exacta = categorizar(d, concepto);
+    if (exacta) return exacta;
+    const c = normal(concepto);
+    if (c.length < 3) return null;
+    const ult = d.movimientos.slice(-HISTORIAL_APRENDER).filter((m) => (!tipo || m.tipo === tipo || (m.devolucion && tipo === "gasto")) && parecidos(c, normal(m.concepto)));
+    return votar(ult, (m) => (d.categorias.includes(m.categoria) ? m.categoria : null));
+  }
+  // La cuenta: la del mismo concepto (o parecido) la última vez; si no, la que más usas en esa categoría; si no, la principal.
+  function sugerirCuenta(d, concepto, categoria) {
+    if (!d.cuentas.length) return null;
+    const principal = d.cuentas[0].id;
+    if (d.cuentas.length < 2) return principal;
+    const c = normal(concepto);
+    const ult = d.movimientos.slice(-HISTORIAL_APRENDER);
+    for (let i = ult.length - 1; i >= 0; i--) if (c && normal(ult[i].concepto) === c) return cuentaDe(d, ult[i]);
+    const par = c.length >= 3 ? ult.filter((m) => parecidos(c, normal(m.concepto))) : [];
+    if (par.length) return votar(par, (m) => cuentaDe(d, m)) || principal;
+    const deCat = categoria ? ult.filter((m) => m.categoria === categoria) : [];
+    if (deCat.length >= 3) return votar(deCat, (m) => cuentaDe(d, m)) || principal;
+    return principal;
+  }
+
   // ───────── Modo demostración: datos inventados (nada se guarda) ─────────
   function datosDemo() {
     const d = datosNuevos();
@@ -1443,6 +1486,7 @@ const L = (() => {
     gastoMedioMensual, actualizarColchon, renovarHucha, huchasPendientesMes, gastoInusual, regla503020, indiceSigma, sobranteMes, repartoSobrante,
     fijosSinAnotar, estadoCuentas, etiquetasDe, resumenEtiquetas, exportarCSV, codigoQR, MAX_ARCHIVO, MAX_FILAS,
     calcular, contables, presupuestoDe, futurosMes, pagarFuturo, compararMeses, posibleRepetido, datosDemo,
+    sugerirCategoria, sugerirCuenta,
   };
 })();
 

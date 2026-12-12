@@ -660,6 +660,8 @@ function hojaMovimiento(mov, previo) {
     const cats = selectorCategoria(categoria, (c) => { categoria = c; categoriaTocada = true; actualizarAviso(); });
     const nota = h("textarea", { rows: "2", placeholder: "Opcional. Usa #etiquetas: #viaje-roma", value: mov ? mov.nota || "" : (previo && previo.nota) || "" });
     const selCuenta = D.cuentas.length > 1 ? selectorCuenta(mov ? L.cuentaDe(D, mov) : previo && previo.cuenta) : null;
+    let cuentaTocada = editando || !!(previo && previo.cuenta);
+    if (selCuenta) selCuenta.addEventListener("change", () => (cuentaTocada = true));
     const avisoRaro = h("div", { class: "aviso-vivo plegable", "aria-live": "polite" });
     const avisoRep = h("div", { class: "aviso-vivo plegable", "aria-live": "polite" });
     let devolucion = !!(mov && mov.devolucion), noCuenta = !!(mov && mov.noCuenta), revisar = !!(mov && mov.revisar);
@@ -703,8 +705,9 @@ function hojaMovimiento(mov, previo) {
     // Categoría automática según tus reglas o lo que pusiste otras veces
     concepto.addEventListener("change", () => {
       if (editando) return;
-      const auto = L.categorizar(D, concepto.value);
+      const auto = L.sugerirCategoria(D, concepto.value, tipo);
       if (auto && !categoriaTocada) { categoria = auto; cats.elegir(auto); actualizarAviso(); }
+      if (selCuenta && !cuentaTocada) selCuenta.value = L.sugerirCuenta(D, concepto.value, categoria) || D.cuentas[0].id;
       const prev = vistos.get(concepto.value.trim().toLowerCase());
       if (prev && !importe.value) { importe.value = L.aTexto(prev.importe); actualizarAviso(); }
     });
@@ -753,6 +756,7 @@ function hojaMovimiento(mov, previo) {
           const v = L.aCentimos(importe.value);
           cerrar(); hojaCompartido(null, { importe: v > 0 ? v : 0, concepto: concepto.value.trim(), categoria: categoria !== "Ingresos" ? categoria : null, fecha: fecha.value });
         } }, icono("amigos"), "Lo pagamos entre varios") : null,
+        editando && puedeHacerseFijo(mov) ? h("button", { class: "boton", onclick: () => { cerrar(); hacerFijo(mov); } }, icono("repetir"), "Hacer fijo / recurrente") : null,
         editando ? h("button", { class: "boton peligro", onclick: () => {
           cerrar();
           borrarMovimientos([mov.id], `Borrado: ${mov.concepto}`);
@@ -844,14 +848,17 @@ function paginaFijos(c) {
   izq.append(bloqueFuturos());
 }
 
-function hojaFijo(f) {
+// previo (4.1): datos para rellenar un fijo nuevo, p. ej. desde «Hacer fijo» en un movimiento ({ concepto, importe, categoria, tipo, dia, origen })
+function hojaFijo(f, previo) {
   const editando = !!f;
-  let tipo = f ? f.tipo : "gasto", categoria = f ? f.categoria : (D.categorias.includes("Casa") ? "Casa" : D.categorias[0]), auto = f ? f.auto : true;
-  let anual = !!(f && f.periodo === "anual"), suscripcion = f ? L.esSuscripcion(f) : false, suscripcionTocada = !!(f && "suscripcion" in f);
-  abrirHoja(editando ? "Editar fijo" : "Nuevo fijo", (hoja, cerrar) => {
-    const concepto = h("input", { type: "text", placeholder: "Ej.: Alquiler, Netflix, Nómina", value: f ? f.concepto : "", autocomplete: "off" });
-    const importe = entradaImporte(f && f.importe);
-    const dia = h("input", { type: "number", inputmode: "numeric", min: "1", max: "31", placeholder: "1", value: f ? f.dia : "" });
+  const pv = !editando && previo ? previo : null;
+  let tipo = f ? f.tipo : (pv && pv.tipo) || "gasto", categoria = f ? f.categoria : (pv && pv.categoria) || (D.categorias.includes("Casa") ? "Casa" : D.categorias[0]), auto = f ? f.auto : true;
+  let anual = !!(f && f.periodo === "anual"), suscripcion = f ? L.esSuscripcion(f) : !!(pv && L.esSuscripcion({ tipo: pv.tipo || "gasto", categoria: pv.categoria })), suscripcionTocada = !!(f && "suscripcion" in f);
+  abrirHoja(editando ? "Editar fijo" : pv ? "Hacer fijo" : "Nuevo fijo", (hoja, cerrar) => {
+    const concepto = h("input", { type: "text", placeholder: "Ej.: Alquiler, Netflix, Nómina", value: f ? f.concepto : (pv && pv.concepto) || "", autocomplete: "off" });
+    const importe = entradaImporte(f ? f.importe : pv && pv.importe);
+    const dia = h("input", { type: "number", inputmode: "numeric", min: "1", max: "31", placeholder: "1", value: f ? f.dia : (pv && pv.dia) || "" });
+    if (pv) hoja.append(h("p", { class: "sub", style: { margin: "0 0 10px" }, text: `Desde «${pv.concepto}». Revisa el día y si quieres que se anote solo cada mes. El gasto que ya apuntaste no se duplica.` }));
     const selMes = h("select", { "aria-label": "Mes del año" }, L.MESES.map((n, i) => h("option", { value: String(i + 1), text: n })));
     selMes.value = String(f && f.mes ? f.mes : L.hoy().getMonth() + 1);
     const campoMes = campo("¿En qué mes?", selMes);
@@ -882,7 +889,10 @@ function hojaFijo(f) {
           else {
             const nuevo = { id: L.nuevoID(), concepto: con, categoria, importe: imp, tipo, dia: d, auto, desde: actual, hechos: [], suscripcion: tipo === "gasto" && suscripcion, ...periodo };
             const tocaYa = L.tocaEnMes(nuevo, t.getFullYear(), t.getMonth() + 1);
-            if (auto && tocaYa && t.getDate() >= d && !(await confirmar(`El día ${d} de este mes ya ha pasado.\n¿Anoto ya «${con}» en ${mesMin(t.getMonth() + 1)}?\n(Di que no si ya lo habías apuntado.)`, "Sí, anotarlo", false))) L.marcar(nuevo, actual);
+            // Desde «Hacer fijo»: si el gasto original es de este mes, ya cuenta como anotado (no se duplica) y queda ligado al fijo
+            const origen = pv && pv.origen && D.movimientos.find((x) => x.id === pv.origen.id);
+            if (origen && origen.fecha.slice(0, 7) === actual && tocaYa) { L.marcar(nuevo, actual); origen.fijo = nuevo.id; }
+            else if (auto && tocaYa && t.getDate() >= d && !(await confirmar(`El día ${d} de este mes ya ha pasado.\n¿Anoto ya «${con}» en ${mesMin(t.getMonth() + 1)}?\n(Di que no si ya lo habías apuntado.)`, "Sí, anotarlo", false))) L.marcar(nuevo, actual);
             D.fijos.push(nuevo); L.generarFijos(D); aviso("Fijo añadido: " + con);
           }
           await guardar(); cerrar(); render();
@@ -1802,12 +1812,67 @@ function apuntarFrase(texto) {
   hojaMovimiento(null, r);
   return true;
 }
+// 4.1 · Mientras escribes, Sigma aprende de tus movimientos anteriores y preselecciona categoría y cuenta (dos chips que puedes tocar).
+// Al pulsar el check se apunta directamente, con «Deshacer». Si no sabe la categoría, abre la hoja para completarla.
 function campoApuntar() {
   const input = h("input", { type: "text", enterkeyhint: "go", autocomplete: "off", placeholder: "Apunta: «café 3,50»", "aria-label": "Apuntar rápido: concepto e importe" });
-  const enviar = () => { if (input.value.trim() && apuntarFrase(input.value)) input.value = ""; };
+  const chips = h("div", { class: "chips-apuntar", "aria-live": "polite", hidden: true });
+  let catMano = null, cuentaMano = null; // lo que eliges a mano en los chips (se respeta mientras sigues escribiendo)
+  const leer = () => {
+    const r = input.value.trim() ? L.interpretarFrase(D, input.value) : null;
+    if (!r) return null;
+    const categoria = catMano || r.categoria || L.sugerirCategoria(D, r.concepto, r.tipo);
+    const cuenta = D.cuentas.length > 1 ? cuentaMano || L.sugerirCuenta(D, r.concepto, categoria) || D.cuentas[0].id : null;
+    return { ...r, categoria, cuenta };
+  };
+  const pintar = () => {
+    const r = leer();
+    chips.hidden = !r;
+    if (!r) { chips.replaceChildren(); return; }
+    const nomCuenta = r.cuenta ? (D.cuentas.find((c) => c.id === r.cuenta) || D.cuentas[0]).nombre : null;
+    const punto = r.categoria ? h("span", { class: "punto", style: { background: colorCat(r.categoria) } }) : icono("etiqueta");
+    chips.replaceChildren(
+      h("button", { type: "button", class: "chip" + (r.categoria ? "" : " vacio"), "aria-label": r.categoria ? `Categoría: ${r.categoria}. Toca para cambiarla` : "Elegir categoría", onclick: elegirCategoria },
+        punto, r.categoria || "Elegir categoría", r.categoria ? h("span", { class: "lapiz", text: "▾" }) : null),
+      r.cuenta ? h("button", { type: "button", class: "chip", "aria-label": `Cuenta: ${nomCuenta}. Toca para cambiarla`, onclick: elegirCuenta }, icono("cuentas"), nomCuenta, h("span", { class: "lapiz", text: "▾" })) : null,
+      h("span", { class: "chip-imp num" + (r.tipo === "ingreso" ? " ingreso" : ""), text: (r.tipo === "ingreso" ? "+" : "−") + L.euros(r.importe) }),
+      !AJ.pistaChips ? h("span", { class: "pista-auto", text: r.categoria ? "Sigma lo ha deducido de lo que sueles apuntar. Toca un chip para cambiarlo y ✓ para guardar." : "No sé qué categoría es: elígela y la próxima vez lo recordaré." }) : null);
+  };
+  const elegirCategoria = () => {
+    const r = leer(); if (!r) return;
+    abrirHoja("Categoría", (hoja, cerrar) => {
+      hoja.append(selectorCategoria(r.categoria, (c) => { catMano = c; cerrar(); pintar(); }, { sinIngresos: r.tipo === "gasto" }));
+    });
+  };
+  const elegirCuenta = () => {
+    const r = leer(); if (!r) return;
+    abrirHoja("Cuenta", (hoja, cerrar) => {
+      hoja.append(h("div", { class: "lista lista-cuentas" }, D.cuentas.map((c, i) => h("button", { class: "item", onclick: () => { cuentaMano = c.id; cerrar(); pintar(); } },
+        h("span", { class: "medio" }, h("div", { class: "t1", text: c.nombre + (i === 0 ? " (principal)" : "") })), c.id === r.cuenta ? icono("check") : null))));
+    });
+  };
+  const limpiar = () => { input.value = ""; catMano = cuentaMano = null; pintar(); };
+  const enviar = async () => {
+    if (!input.value.trim()) return;
+    const r = leer();
+    if (!r) { aviso("Pon también el importe, por ejemplo «café 3,50»"); return; }
+    if (!r.categoria || !r.concepto) { hojaMovimiento(null, r); limpiar(); return; } // falta algo: se completa en la hoja
+    const fecha = esMesActual(est.anio, est.mes) ? L.hoyISO() : L.fechaISO(est.anio, est.mes, 1);
+    if (op("repetido")) {
+      const rep = L.posibleRepetido(D, r.concepto, r.importe, fecha, r.tipo);
+      if (rep && !(await confirmar(`Ya tienes «${rep.concepto}» de ${L.euros(rep.importe)} ese día.\n¿Apuntarlo otra vez?`, "Sí, apuntarlo", false))) return;
+    }
+    const mov = { id: L.nuevoID(), fecha, concepto: r.concepto, categoria: L.asegurarCategoria(D, r.categoria), importe: r.importe, tipo: r.tipo };
+    if (r.cuenta && r.cuenta !== D.cuentas[0].id) mov.cuenta = r.cuenta;
+    if (!AJ.pistaChips) { AJ.pistaChips = true; guardarAjustes(); }
+    limpiar();
+    await conDeshacer(`Añadido: ${mov.concepto} · ${mov.categoria} · ${L.euros(mov.importe)}`, () => D.movimientos.push(mov));
+    avisarTopeTrasGuardar(mov);
+  };
+  input.addEventListener("input", pintar);
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); enviar(); } });
-  return h("div", { class: "buscador apuntar" }, h("div", { class: "campo-buscar" }, icono("micro"), input),
-    h("button", { class: "redondo", "aria-label": "Apuntar", onclick: enviar }, icono("check", 2.3)));
+  return h("div", {}, h("div", { class: "buscador apuntar" }, h("div", { class: "campo-buscar" }, icono("micro"), input),
+    h("button", { class: "redondo", "aria-label": "Apuntar", onclick: enviar }, icono("check", 2.3))), chips);
 }
 
 // Enlaces con datos y accesos directos del icono: ?apuntar=café 3,50 · ?nuevo=gasto · ?nuevo=compartido
@@ -2032,6 +2097,14 @@ function capaBillete() {
   }
   return guillocheBase.cloneNode(true);
 }
+// 4.1 · Halo del texto pequeño de la tarjeta: claro si el texto es oscuro y oscuro si el texto es claro (se lee mejor sobre las ondas)
+function haloTexto(color) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(color || "").trim());
+  if (!m) return "rgba(0, 0, 0, .3)";
+  const x = m[1].length === 3 ? m[1].replace(/./g, "$&$&") : m[1];
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16));
+  return (0.299 * r + 0.587 * g + 0.114 * b) < 140 ? "rgba(255, 255, 255, .38)" : "rgba(0, 0, 0, .34)";
+}
 // Capas comunes de la tarjeta: fondo billete (si toca), Σ de marca de agua y el brillo satinado
 function capasTarjeta() {
   const agua = s("svg", { viewBox: "0 0 1024 1024", class: "agua", "aria-hidden": "true" });
@@ -2077,6 +2150,7 @@ function tarjetaMuestra(t, acabado, oscuro) {
   st.setProperty("--tarjeta-texto", v.texto); st.setProperty("--tarjeta-barra", v.texto); st.setProperty("--tarjeta-sigma", v.texto);
   st.setProperty("--tarjeta-suave", `color-mix(in srgb, ${v.texto} 66%, transparent)`);
   st.setProperty("--tarjeta-pista", `color-mix(in srgb, ${v.texto} 20%, transparent)`);
+  st.setProperty("--tarjeta-halo", haloTexto(v.texto));
   st.setProperty("--tarjeta-borde", v.borde ? "rgba(20, 20, 20, .10)" : "transparent");
   st.setProperty("--tarjeta-sombra", oscuro ? "0 14px 30px rgba(0, 0, 0, .5)" : "0 14px 30px rgba(60, 45, 20, .16)");
   return e;
@@ -2204,7 +2278,11 @@ function tarjetaMes(p, dis, anio, mes) {
     t.style.viewTransitionName = "tarjeta";
     document.startViewTransition(() => { t.style.viewTransitionName = ""; alTocar(); });
   };
-  const t = h("div", { class: "tarjeta", role: "button", tabindex: "0", "aria-label": `${et}: ${L.euros(valor)}. Toca para ver el detalle.`, onclick: ir,
+  // 4.1 · En negativo, la tarjeta vira a bronce oscuro / terracota. Solo se anima al cruzar a negativo, no en cada repintado.
+  const negativa = p.momento === 0 && valor < 0;
+  const vira = negativa && est.negativaPrev === false;
+  if (p.momento === 0) est.negativaPrev = negativa;
+  const t = h("div", { class: "tarjeta" + (negativa ? " negativa" : "") + (vira ? " vira" : ""), role: "button", tabindex: "0", "aria-label": `${et}: ${L.euros(valor)}. Toca para ver el detalle.`, onclick: ir,
     onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); ir(); } } },
   capasTarjeta(), h("div", { class: "t-et", text: et }), h("div", { class: "t-cifra" }, entero, h("small", { text: dec })), pista,
   AJ.nombre ? h("div", { class: "grabado", text: AJ.nombre.trim().toUpperCase() }) : null,
@@ -2233,7 +2311,7 @@ function hojaDesglose(dis, anio, mes) {
   abrirHoja(`Disponible en ${mesMin(mes)}`, (hoja, cerrar) => {
     const fila = (k, v, cl = "") => dato(k, v, cl);
     const [ent, dec] = partirCifra(dis.restante);
-    hoja.append(h("div", { class: "tarjeta en-hoja", style: { viewTransitionName: "tarjeta" }, "aria-hidden": "true" }, capasTarjeta(),
+    hoja.append(h("div", { class: "tarjeta en-hoja" + (dis.restante < 0 ? " negativa" : ""), style: { viewTransitionName: "tarjeta" }, "aria-hidden": "true" }, capasTarjeta(),
       h("div", { class: "t-et", text: `${dis.restante < 0 ? "Te has pasado" : "Disponible"} · ${mesMin(mes)}` }), h("div", { class: "t-cifra" }, h("span", { text: ent }), h("small", { text: dec })),
       h("div", { class: "t-pie" }, h("span", { text: `${L.euros(dis.porDia)} al día` }), h("span", { class: "marca-t", text: "SIGMA" }))));
     hoja.append(h("p", { class: "texto-largo", text: "Lo que aún puedes gastar sin pasarte del presupuesto, contando lo que ya sabes que va a llegar." }),
@@ -2837,7 +2915,15 @@ function bloqueGraficos() {
 })();
 
 // ─────────── Novedades: se enseñan una vez después de cada actualización ───────────
-const VERSION_APP = "4.0";
+const VERSION_APP = "4.1";
+const NOVEDADES_41 = [
+  ["reglas", "Perfiles rápidos", "En Más → Personalizar, elige de un toque Esencial, Completo o Modo Zen. Los interruptores siguen debajo para afinar."],
+  ["plus", "«Añadir rápido» aprende de ti", "Escribe «café 3,50» y Sigma preselecciona la categoría y la cuenta que sueles usar. Toca un chip para cambiarlas y ✓ para guardar al momento."],
+  ["repetir", "Hacer fijo desde un movimiento", "En el detalle tipo ticket (o al editar), «Hacer fijo» convierte un gasto ya apuntado, como una suscripción, en un fijo sin teclearlo otra vez."],
+  ["cuentas", "La tarjeta avisa cuando te pasas", "Con saldo negativo, la tarjeta vira a un bronce terracota: lo ves de un vistazo."],
+  ["ojo", "Texto de la tarjeta más legible", "«Al día», «esta semana» y los avisos pequeños tienen más cuerpo y un halo suave: se leen mejor al sol."],
+  ["check", "Arreglo", "Con el fondo vivo o el aura activados, los movimientos ya no salen en un recuadro negro: se funden con el fondo."],
+];
 const NOVEDADES_40 = [
   ["movil", "Gestos en la lista", "Desliza un movimiento a la izquierda para borrarlo y a la derecha para repetirlo hoy. Mantén pulsado para elegir varios a la vez."],
   ["borrar", "Papelera de 30 días", "Lo que borras se guarda un mes por si te arrepientes (Más → Papelera)."],
@@ -2869,7 +2955,7 @@ const NOVEDADES = [
   ["metas", "Acabado metálico y sello Σ", "Índice y barras con el degradado de tu tono; y un sello «Conseguido» al completar una meta."],
   ["movil", "Arranque y transiciones", "Pantalla de arranque en el iPhone, la tarjeta viaja al detalle y dibujos cuando algo está vacío."],
 ];
-const NOVEDADES_POR_VERSION = [["4.0", NOVEDADES_40], ["3.2", NOVEDADES_32], ["3.1", NOVEDADES]];
+const NOVEDADES_POR_VERSION = [["4.1", NOVEDADES_41], ["4.0", NOVEDADES_40], ["3.2", NOVEDADES_32], ["3.1", NOVEDADES]];
 const versionMayor = (a, b) => { const x = String(a).split(".").map(Number), y = String(b || "0").split(".").map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 function mostrarNovedades(alTerminar) {
   // Lo nuevo desde la última versión que viste, y siempre también la versión anterior a esta
@@ -2884,13 +2970,19 @@ function mostrarNovedades(alTerminar) {
     h("div", { class: "t-et", text: "Novedades" }), h("div", { class: "t-cifra" }, VERSION_APP.split(".")[0], h("small", { text: "." + VERSION_APP.split(".")[1] })),
     h("div", { class: "t-pie" }, h("span", { text: "Actualización instalada" }), h("span", { class: "marca-t", text: "SIGMA" })));
   const entendido = h("button", { class: "boton primario", text: "Entendido", onclick: fin });
+  // 4.1: atajo para probar los perfiles rápidos nada más actualizar
+  const verPerfiles = VERSION_APP === "4.1" ? h("button", { class: "boton", style: { marginTop: "8px" }, text: "Probar los perfiles rápidos", onclick: () => {
+    const antes = alTerminar;
+    alTerminar = () => { antes(); irA("mas"); setTimeout(() => { const b = document.getElementById("personalizar"); if (b) b.scrollIntoView({ block: "start", behavior: sinMovimiento() ? "auto" : "smooth" }); }, 60); };
+    fin();
+  } }) : null;
   capa.append(h("div", { class: "paso" },
     tarjeta, h("h1", { text: `Lo nuevo en Sigma ${VERSION_APP}` }),
     h("p", { class: "sub", style: { margin: "8px 0 0" }, text: "Tus datos siguen igual y en tu dispositivo. Esto es lo que ha cambiado:" }),
     (grupos.length ? grupos : NOVEDADES_POR_VERSION.slice(0, 1)).map(([v, lista], i, todos) => [
       todos.length > 1 ? h("div", { class: "versal", style: { marginTop: i ? "26px" : "20px" }, text: `Sigma ${v}` }) : null,
       h("ul", { class: "lista-nov" + (todos.length > 1 ? " con-titulo" : "") }, lista.map(([ic, t, d]) => h("li", {}, h("span", { class: "ico" }, icono(ic)), h("span", {}, h("b", { text: t }), h("span", { class: "t2", text: d })))))]),
-    h("div", { class: "pie-b" }, entendido)));
+    h("div", { class: "pie-b" }, entendido, verPerfiles)));
   document.body.append(capa);
   setTimeout(() => entendido.focus({ preventScroll: true }), 300);
 }
@@ -2914,6 +3006,7 @@ function aplicarTema() {
   st.setProperty("--metal", t.oscuro.acento);
   st.setProperty("--metal-1", v.g[0]); st.setProperty("--metal-2", v.g[1]); st.setProperty("--metal-3", v.g[2]);
   st.setProperty("--sobre-metal", v.texto);
+  st.setProperty("--tarjeta-halo", haloTexto(v.texto));
   st.setProperty("--tarjeta-fondo", fondoTono(t, AJ.acabado, oscuro));
   st.setProperty("--tarjeta-borde", v.borde ? "rgba(20, 20, 20, .10)" : "transparent");
   raiz.dataset.acabado = AJ.acabado;

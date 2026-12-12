@@ -22,6 +22,7 @@
   --tarjeta-suave: color-mix(in srgb, var(--sobre-metal) 66%, transparent); --tarjeta-barra: var(--sobre-metal);
   --tarjeta-pista: color-mix(in srgb, var(--sobre-metal) 20%, transparent); --tarjeta-sigma: var(--sobre-metal); --tarjeta-sombra: 0 16px 36px rgba(60, 45, 20, .16);
   --tarjeta-borde: transparent;
+  --tarjeta-halo: rgba(255, 255, 255, .34); /* 4.1: halo del texto pequeño de la tarjeta (la app lo ajusta: claro si el texto es oscuro y al revés) */
   --logo-fondo: #F7F4EE; --logo-sigma: #141414; --logo-borde: #E6E0D5;
   color-scheme: light;
 }
@@ -377,6 +378,17 @@ input.importe { font-size: 44px; height: 76px; font-weight: 600; text-align: cen
 .tarjeta .t-pie .marca-t { letter-spacing: .2em; font-weight: 700; color: var(--tarjeta-texto); font-size: 12.5px; }
 .tarjeta .t-pie button { background: none; border: 0; color: var(--tarjeta-texto); font-weight: 600; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 .tarjeta.pasada .t-cifra { color: var(--tarjeta-texto); }
+/* 4.1 · Texto pequeño de la tarjeta más legible sobre las ondas (al sol): peso medio, algo más de color y un halo sutil */
+.tarjeta .t-pie > span:first-child { font-weight: 500; color: color-mix(in srgb, var(--tarjeta-texto) 84%, transparent); text-shadow: 0 0 5px var(--tarjeta-halo), 0 1px 1px var(--tarjeta-halo); }
+.tarjeta .t-et { text-shadow: 0 0 5px var(--tarjeta-halo); }
+/* 4.1 · Saldo negativo: la tarjeta vira a bronce oscuro / terracota apagado (velo encima del tono, también con foto) */
+.tarjeta.negativa { --tarjeta-texto: #FBEFE4 !important; --tarjeta-suave: rgba(251, 239, 228, .82) !important; --tarjeta-sigma: #FBEFE4 !important;
+  --tarjeta-barra: #F2C7A5 !important; --tarjeta-pista: rgba(251, 239, 228, .22) !important; --tarjeta-halo: rgba(40, 14, 6, .5) !important; }
+.tarjeta.negativa::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(135deg, rgba(160, 94, 62, .80) 0%, rgba(124, 62, 40, .86) 55%, rgba(72, 34, 22, .92) 100%); }
+.tarjeta.negativa .grabado { text-shadow: 0 1px 0 rgba(0, 0, 0, .35); }
+@media (prefers-reduced-motion: no-preference) { .tarjeta.negativa.vira::before { animation: virar .9s ease both; } }
+@keyframes virar { from { opacity: 0; } }
 .acciones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 18px 0 6px; }
 .acciones button { display: flex; flex-direction: column; align-items: center; gap: 7px; background: none; border: 0; font-size: 12.5px; font-weight: 500; color: var(--texto); padding: 0; }
 .acciones button span.circ { width: 52px; height: 52px; border-radius: 26px; border: 1px solid var(--linea); background: var(--superficie); display: grid; place-items: center; font-size: 21px; font-weight: 400; }
@@ -699,8 +711,11 @@ html.tapado body::after { content: "Σ"; position: fixed; inset: 0; z-index: 999
 /* Gestos en la lista: deslizar para borrar o repetir */
 .desliza { position: relative; overflow: hidden; border-bottom: 1px solid var(--linea); }
 .lista .desliza:last-child { border-bottom: 0; }
-.desliza > .item { position: relative; z-index: 1; background: var(--fondo); border-bottom: 0; transition: transform .2s ease; }
-.caja .desliza > .item { background: var(--superficie); }
+/* 4.1: la fila es transparente (así se ve el fondo vivo o el aura detrás); solo mientras la deslizas se vuelve opaca para tapar «Borrar / Repetir» */
+.desliza > .item { position: relative; z-index: 1; background: transparent; border-bottom: 0; transition: transform .2s ease; }
+.desliza[data-lado] > .item { background: var(--fondo); }
+.caja .desliza > .item, .caja .desliza[data-lado] > .item { background: var(--superficie); }
+.desliza:not([data-lado]) .tras { visibility: hidden; }
 .desliza .tras { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 8px; padding: 0 18px; font-weight: 700; font-size: 14px; color: #FFFFFF; opacity: 0; }
 .desliza .tras svg { width: 20px; height: 20px; }
 .desliza .t-izq { right: 0; left: 0; justify-content: flex-end; background: var(--terracota); }
@@ -853,3 +868,34 @@ html.tapado body::after { content: "Σ"; position: fixed; inset: 0; z-index: 999
 :root[data-tema="oscuro"][data-noir="grafito"] { --fondo: #1F1E1C; --superficie: #292825; --linea: #383531; --futuro: #45413B; --texto: #EDE9E1; --suave: #A39E94; --logo-fondo: #1F1E1C; --logo-borde: #383531; }
 
 .aviso-vivo.plegable:empty { min-height: 0; margin: 0; }
+
+/* ═════════════ Sigma 4.1 ═════════════ */
+/* Perfiles rápidos (Más → Personalizar) */
+.perfiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.perfil { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 11px 11px; border-radius: 16px; border: 1.5px solid var(--linea); background: var(--superficie); color: var(--texto); text-align: left; min-width: 0; }
+.perfil .pf-ico { width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; background: var(--acento-suave); color: var(--acento); margin-bottom: 4px; }
+.perfil .pf-ico svg { width: 18px; height: 18px; }
+.perfil b { font-size: 15px; font-weight: 650; }
+.perfil .pf-desc { font-size: 12px; line-height: 1.35; color: var(--suave); flex: 1; }
+.perfil .pf-uso { margin-top: 6px; font-size: 12px; font-weight: 700; color: var(--acento); }
+.perfil.activo { border-color: var(--acento); box-shadow: 0 0 0 1px var(--acento) inset; background: color-mix(in srgb, var(--acento-suave) 55%, var(--superficie)); }
+.perfil.activo .pf-ico { background: var(--acento); color: var(--sobre-acento); }
+@media (max-width: 400px) { .perfiles { gap: 6px; } .perfil { padding: 11px 9px 10px; } .perfil .pf-desc { font-size: 11.5px; } }
+@media (max-width: 330px) { .perfil .pf-desc { display: none; } }
+
+/* Añadir rápido: chips de categoría y cuenta aprendidas, editables antes de pulsar el check */
+.chips-apuntar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 12px; }
+.chips-apuntar[hidden] { display: none; }
+.chips-apuntar .chip { height: 34px; font-size: 13.5px; padding: 0 12px; color: var(--texto); }
+.chips-apuntar .chip .punto { width: 10px; height: 10px; border-radius: 5px; flex: none; }
+.chips-apuntar .chip svg { width: 15px; height: 15px; color: var(--suave); }
+.chips-apuntar .chip .lapiz { font-size: 11px; color: var(--suave); font-weight: 600; }
+.chips-apuntar .chip.vacio { border-style: dashed; color: var(--acento); }
+.chips-apuntar .chip-imp { margin-left: auto; font-weight: 700; font-size: 14px; color: var(--suave); }
+.chips-apuntar .chip-imp.ingreso { color: var(--positivo); }
+.chips-apuntar .pista-auto { flex-basis: 100%; font-size: 12px; color: var(--suave); margin: -2px 2px 0; }
+.lista-cuentas .item { padding: 10px 0; }
+
+/* Ticket con cuatro acciones (Editar · Repetir · Hacer fijo · Borrar) */
+.ticket .tk-botones.cuatro { grid-template-columns: repeat(2, 1fr); }
+#personalizar { scroll-margin-top: calc(env(safe-area-inset-top) + 14px); }
